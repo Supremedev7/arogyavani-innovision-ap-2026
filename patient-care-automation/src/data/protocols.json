@@ -1,0 +1,69 @@
+{
+  "DAILY_MEDICINE": {
+    "track": "DAILY_MEDICINE",
+    "label": "Daily Medicine Check-In",
+    "schedule_label": "Daily Morning (8 AM) & Night (8 PM)",
+    "checkin_days": [1, 2, 3, 7, 14, 30],
+    "telugu_voice_prompt": "నమస్కారం! మీరు ఉదయం మరియు రాత్రి వేసుకోవాల్సిన మీ బిళ్ళలు సమయానికి వేసుకున్నారా? వేసుకుంటే 1 నొక్కండి, తర్వాత వేసుకుంటే 2 నొక్కండి, ఏదైనా అసౌకర్యం లేదా సమస్య ఉంటే 3 నొక్కండి.",
+    "key_options": {
+      "1": "Taken",
+      "2": "Later / Missed",
+      "3": "Feeling Unwell"
+    },
+    "critical_keywords": [
+      "chest pain",
+      "fainting",
+      "severe dizziness",
+      "breathlessness",
+      "గుండె నొప్పి",
+      "కళ్ళు తిరగడం",
+      "ఊపిరి ఆడకపోవడం"
+    ]
+  },
+  "POST_DISCHARGE": {
+    "track": "POST_DISCHARGE",
+    "label": "Post-Discharge Recovery & Side-Effect Check-In",
+    "schedule_label": "Recovery Days 1, 3, 7, 14, 30",
+    "checkin_days": [1, 3, 7, 14, 30],
+    "telugu_voice_prompt": "నమస్కారం! ఆసుపత్రి నుండి ఇంటికి వచ్చాక మీ ఆరోగ్యం ఎలా ఉంది? మందుల వల్ల ఎటువంటి దుష్ప్రభావాలు, జ్వరం లేదా కుట్ల దగ్గర నొప్పి లేకపోతే 1 నొక్కండి, చిన్న అసౌకర్యం ఉంటే 2 నొక్కండి, తీవ్రమైన నొప్పి లేదా జ్వరం ఉంటే వెంటనే 3 నొక్కండి.",
+    "key_options": {
+      "1": "Feeling Fine",
+      "2": "Mild Discomfort",
+      "3": "Severe Pain / Fever"
+    },
+    "critical_keywords": [
+      "fever",
+      "pus",
+      "bleeding",
+      "severe pain",
+      "జ్వరం",
+      "చీము",
+      "రక్తస్రావం",
+      "తీవ్రమైన నొప్పి"
+    ]
+  },
+  "LONG_TERM_CANCER": {
+    "track": "LONG_TERM_CANCER",
+    "label": "Long-Term / Post-Chemo Cancer Check-In",
+    "schedule_label": "Post-Chemo Days 2, 5, 7, 10, 14, 21",
+    "checkin_days": [2, 5, 7, 10, 14, 21],
+    "telugu_voice_prompt": "నమస్కారం! కీమోథెరపీ తర్వాత మీ ఆరోగ్యం ఎలా ఉంది? చలితో కూడిన జ్వరం, ఆగని వాంతులు లేదా తీవ్రమైన నీరసం లేకపోతే 1 నొక్కండి, కొంచెం నీరసంగా ఉంటే 2 నొక్కండి, చలి జ్వరం లేదా తీవ్రమైన లక్షణాలు ఉంటే వెంటనే 3 నొక్కండి.",
+    "key_options": {
+      "1": "Stable",
+      "2": "Mild Fatigue",
+      "3": "High Fever / Critical Symptom"
+    },
+    "critical_keywords": [
+      "high fever",
+      "chills",
+      "unstoppable vomiting",
+      "persistent vomiting",
+      "bleeding",
+      "severe weakness",
+      "చలి జ్వరం",
+      "జ్వరం",
+      "వాంతులు",
+      "రక్తం"
+    ]
+  }
+}
