@@ -12,9 +12,19 @@ import {
 import type { ActiveCallSession, PatientRecord } from "./types";
 
 export function getAppBaseUrl(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
-  return raw.replace(/\/+$/, "");
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProd) {
+    return `https://${vercelProd.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+  }
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (vercelUrl) {
+    return `https://${vercelUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+  }
+  return "http://localhost:3000";
 }
 
 export function validateTwilioSignature(params: {
@@ -95,14 +105,26 @@ export async function placeOutboundVoiceCall(params: {
   to?: string;
   patientId: string;
   teluguPrompt: string;
-}): Promise<{ channel: "TWILIO_VOICE" | "SIMULATED_KEYPAD"; sid?: string }> {
+}): Promise<{
+  channel: "TWILIO_VOICE" | "SIMULATED_KEYPAD";
+  sid?: string;
+  error?: string;
+  errorCode?: string | number;
+}> {
   const client = getTwilioClient();
   const from = process.env.TWILIO_PHONE_NUMBER?.trim();
   const to = params.to?.trim();
   const baseUrl = getAppBaseUrl();
 
   if (!client || !from || !to) {
-    return { channel: "SIMULATED_KEYPAD" };
+    return {
+      channel: "SIMULATED_KEYPAD",
+      error: !client
+        ? "Twilio Account SID or Auth Token is not configured."
+        : !from
+          ? "TWILIO_PHONE_NUMBER is not configured."
+          : "Destination phone number is empty.",
+    };
   }
 
   try {
@@ -118,8 +140,14 @@ export async function placeOutboundVoiceCall(params: {
       }),
     });
     return { channel: "TWILIO_VOICE", sid: call.sid };
-  } catch {
-    return { channel: "SIMULATED_KEYPAD" };
+  } catch (err) {
+    const twilioErr = err as { code?: string | number; message?: string };
+    return {
+      channel: "SIMULATED_KEYPAD",
+      errorCode: twilioErr?.code,
+      error:
+        twilioErr?.message || "Twilio rejected the outbound voice call request.",
+    };
   }
 }
 
@@ -238,6 +266,9 @@ export async function dispatchCheckinForPatient(
       mode: "VOICE_CALL_RINGING";
       patient: PatientRecord;
       callChannel: "TWILIO_VOICE" | "SIMULATED_KEYPAD";
+      callSid?: string;
+      callError?: string;
+      callErrorCode?: string | number;
       activeCall: ActiveCallSession;
     }
 > {
@@ -335,6 +366,9 @@ export async function dispatchCheckinForPatient(
     mode: "VOICE_CALL_RINGING",
     patient,
     callChannel: callResult.channel,
+    callSid: callResult.sid,
+    callError: callResult.error,
+    callErrorCode: callResult.errorCode,
     activeCall,
   };
 }
