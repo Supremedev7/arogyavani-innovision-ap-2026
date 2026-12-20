@@ -12,9 +12,10 @@ Built for **Innovision AP 2026** (*AI for Smarter Governance, Healthcare & Educa
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-0b6e72?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Gemini TTS & Triage](https://img.shields.io/badge/Gemini-2.5%20Flash%20%2B%203.8%20TTS-10a39a?style=flat-square)](https://aistudio.google.com/)
 [![Twilio Voice](https://img.shields.io/badge/Twilio-Voice%20%26%20SMS-063f46?style=flat-square&logo=twilio&logoColor=white)](https://www.twilio.com/)
+[![Live on Vercel](https://img.shields.io/badge/Live-Vercel%20Production-063f46?style=flat-square&logo=vercel&logoColor=white)](https://arogyavani-innovision-ap-2026.vercel.app)
 [![Tests](https://img.shields.io/badge/Tests-15%2F15%20Passing-115e38?style=flat-square)](#verification--testing)
 
-[Live Walkthrough](#-visual-tour) · [How It Helps (Plain Words)](#-in-plain-words-what-problem-does-this-solve) · [How It Works](#-how-the-closed-loop-works) · [AP Data & Graphs](#-andhra-pradesh-context--scale) · [Setup Guide](#-quick-start)
+**[Live App](https://arogyavani-innovision-ap-2026.vercel.app)** · **[Live Twilio Call Test](/live-call)** ([open](https://arogyavani-innovision-ap-2026.vercel.app/live-call)) · [Visual Tour](#-visual-tour) · [How It Works](#-how-the-closed-loop-works) · [AP Data & Graphs](#-andhra-pradesh-context--scale) · [Setup Guide](#-quick-start)
 
 </div>
 
@@ -64,6 +65,9 @@ Interactive keypad handset simulator that rings on incoming automated calls, pla
 Live dashboard polling every `1.5s` with summary KPIs, enrolled patient roster (`Call again` button), color-coded **Caretaker & ASHA updates** (including 1-tap `Confirm patient OK` / `Report issue` for `NO_PHONE` handoffs), check-in event log, and the sticky **104 / 108 Escalation Desk**.
 
 ![Care Operations Desk & 104/108 Escalation Panel](./docs/screenshots/05-operations-desk.png)
+
+### 6. Live Real-Phone Twilio Call Test (`/live-call`)
+Dedicated production test console (`https://arogyavani-innovision-ap-2026.vercel.app/live-call`) displaying environment readiness (Twilio Voice, HTTPS callback URL, 9 Telugu WAV prompts, and **Vercel Blob** persistent state), audio preview buttons, an E.164 dial form for verified phones, exact Twilio SID / error code feedback, and a `1.4s` live keypad callback timeline while keeping `/keypad` untouched.
 
 ---
 
@@ -176,7 +180,8 @@ xychart-beta
 - **No-Phone Caretaker & ASHA/ANM Fallback** — Skips patient dialing when marked `NO_PHONE` and sends handoff alerts with 1-tap `Confirm patient OK` / `Report issue` actions in `/central`.
 - **Care Operations Desk (`/central`)** — Real-time `1.5s` sync, KPI summary strip, patient roster with `Call again`, caretaker/ASHA feed, check-in log, and sticky `104 / 108` Escalation Desk.
 - **Project Sanjeevani Add-On Hub (`/sanjeevani`)** — Disambiguation table, filterable showcase of all 12 power-up add-ons, interactive deterministic **Scheme Eligibility Finder**, and verified AP helpline directory.
-- **Persistent Store (`src/lib/store.ts`)** — Supports Firebase Firestore with automatic atomic local `/tmp` JSON fallback and array caps (`100` logs/alerts, `200` patients/transfers).
+- **Live Real-Phone Test Page (`/live-call`)** — E.164 dial form with Twilio readiness cards, real error code reporting, Telugu `.wav` preview, and live `1.4s` DTMF feedback timeline alongside the untouched `/keypad` simulator.
+- **Persistent Serverless Store (`src/lib/store.ts`)** — Uses **Private Vercel Blob** (`arogyavani/state.json`, `useCache: false`, `allowOverwrite: true`) when `BLOB_READ_WRITE_TOKEN` is present so outbound calls and Twilio callbacks share state across serverless instances; falls back cleanly to Firebase Firestore or atomic local `/tmp` JSON with array caps (`100` logs/alerts, `200` patients/transfers).
 
 ### Planned Sanjeevani Power-Up Add-Ons (Roadmap — Displayed in `/sanjeevani`)
 
@@ -218,7 +223,7 @@ Generated once using **Gemini 3.8 Flash TTS** (`gemini-3.8-flash-tts`, `npm run 
 - **Validation:** Zod 4 on every API route
 - **AI & Voice:** `@google/genai` — Gemini 2.5 Flash (structured JSON symptom triage) & Gemini 3.8 Flash TTS (`scripts/generate-telugu-audio.mjs`), plus optional Sarvam AI (`bulbul:v2`) and Web Speech API fallbacks
 - **Telephony:** Twilio SDK (`<Play>`, `<Gather>`, `<Dial>`, signature validation) + built-in `/keypad` simulator
-- **Database:** Firebase Firestore with automatic atomic local `/tmp` JSON fallback
+- **Database:** Private **Vercel Blob** (`@vercel/blob`) in production, with Firebase Firestore and atomic local `/tmp` JSON fallbacks
 - **Testing:** Node built-in test runner (`node:test`) with `jiti`
 
 ---
@@ -242,10 +247,12 @@ Hackathon/
     │   │   ├── sanjeevani/page.tsx        # Sanjeevani hub, disambiguation & scheme finder
     │   │   ├── hospital/page.tsx          # CareX discharge intake demo
     │   │   ├── keypad/page.tsx            # 2G keypad handset simulator
+    │   │   ├── live-call/page.tsx         # Real-phone Twilio test & live callback monitor
     │   │   ├── central/page.tsx           # Care operations desk & 104/108 panel
     │   │   └── api/
     │   │       ├── hospital-entry/route.ts
     │   │       ├── trigger-checkin/route.ts
+    │   │       ├── live-call/route.ts
     │   │       ├── handle-key/route.ts
     │   │       └── state/route.ts
     │   ├── components/                    # CareBubbleCollage, CheckInPreview, MedicalSvgs, etc.
@@ -255,7 +262,7 @@ Hackathon/
     │   └── lib/
     │       ├── audio.ts                   # Prompt-to-local WAV resolution
     │       ├── gemini.ts                  # Negation-aware rules + Gemini 2.5 Flash triage
-    │       ├── store.ts                   # Firestore + atomic local JSON store with caps
+    │       ├── store.ts                   # Vercel Blob + Firestore + atomic local JSON store
     │       ├── telecom.ts                 # Twilio Play/Gather/Dial, XML escape & sig check
     │       └── types.ts
     └── tests/
@@ -284,8 +291,9 @@ Open **`http://localhost:3000`** — works out of the box in simulator mode with
 | `TWILIO_AUTH_TOKEN` | For real phone calls | Twilio Auth Token (also enables webhook signature verification) |
 | `TWILIO_PHONE_NUMBER` | For real phone calls | Your Twilio sender number (E.164 format, e.g., `+1XXXXXXXXXX`) |
 | `HELPLINE_PHONE` | For live warm transfer | **Verified teammate test phone** (never use real `104`/`108` during testing) |
-| `NEXT_PUBLIC_APP_URL` | For real phone calls | Public HTTPS URL (`cloudflared`, `ngrok`, or deployed host) for Twilio callbacks & `<Play>` |
-| `NEXT_PUBLIC_FIREBASE_CONFIG` | Optional locally | Single-line Firebase config JSON for remote/serverless persistence |
+| `BLOB_READ_WRITE_TOKEN` | Auto-injected on Vercel | Private Vercel Blob store (`arogyavani-state`) for shared serverless persistence across `/api/live-call` and Twilio `/api/handle-key` |
+| `NEXT_PUBLIC_APP_URL` | Optional on Vercel | Public HTTPS URL for local tunnels (`cloudflared`/`ngrok`); on Vercel, auto-falls back to `VERCEL_PROJECT_PRODUCTION_URL` |
+| `NEXT_PUBLIC_FIREBASE_CONFIG` | Optional fallback | Single-line Firebase config JSON if using Firestore instead of Vercel Blob |
 | `SARVAM_API_KEY` | Optional (skip) | Only needed if you want dynamic TTS instead of local `.wav` files |
 
 ### Regenerating Telugu Audio Prompts
@@ -304,7 +312,7 @@ cd patient-care-automation
 npm test              # 15/15 unit & API integration tests (triage, negation, Twilio Play/Dial, sig check, caps)
 npm run lint          # ESLint (0 errors, 0 warnings)
 npx tsc --noEmit      # TypeScript strict check (0 errors)
-npm run build         # Next.js 16 production build across all 5 pages & 4 API routes
+npm run build         # Next.js 16 production build across all 6 pages & 5 API routes
 ```
 
 ---

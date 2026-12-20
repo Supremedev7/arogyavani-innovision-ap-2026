@@ -600,9 +600,11 @@ export default function CentralDatabasePage() {
                 Connected storage
               </p>
               <p>
-                {state?.storageMode === "FIRESTORE"
-                  ? "Firebase Firestore live database"
-                  : "Local session JSON store (add Firebase config to persist remotely)"}
+                {state?.storageMode === "VERCEL_BLOB"
+                  ? "Vercel Blob (persistent shared store)"
+                  : state?.storageMode === "FIRESTORE"
+                    ? "Firebase Firestore live database"
+                    : "Local session JSON store (add Vercel Blob or Firebase to persist remotely)"}
               </p>
               <p className="pt-1">
                 <Link

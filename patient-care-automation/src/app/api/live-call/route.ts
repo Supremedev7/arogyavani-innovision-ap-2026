@@ -29,6 +29,7 @@ export async function GET() {
   );
   const hasFromNumber = Boolean(process.env.TWILIO_PHONE_NUMBER?.trim());
   const helplineConfigured = Boolean(process.env.HELPLINE_PHONE?.trim());
+  const blobConfigured = Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
   const firebaseConfigured = Boolean(
     process.env.NEXT_PUBLIC_FIREBASE_CONFIG?.trim()
   );
@@ -40,6 +41,7 @@ export async function GET() {
       hasTwilioCreds,
       hasFromNumber,
       helplineConfigured,
+      blobConfigured,
       firebaseConfigured,
       geminiConfigured,
       appUrl,

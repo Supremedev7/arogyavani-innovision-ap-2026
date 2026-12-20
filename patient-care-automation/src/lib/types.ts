@@ -125,6 +125,6 @@ export interface CentralState {
   caretakerAlerts: CaretakerAlert[];
   helplineTransfers: HelplineTransfer[];
   activeCall: ActiveCallSession | null;
-  storageMode: "FIRESTORE" | "LOCAL_STORE";
+  storageMode: "VERCEL_BLOB" | "FIRESTORE" | "LOCAL_STORE";
   updatedAt: string;
 }

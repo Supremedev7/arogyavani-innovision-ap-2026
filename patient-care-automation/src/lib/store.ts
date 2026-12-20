@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { get, put } from "@vercel/blob";
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
 import { doc, getDoc, getFirestore, setDoc, type Firestore } from "firebase/firestore";
 import type {
@@ -12,6 +13,7 @@ import type {
 } from "./types";
 
 const STATE_FILE = path.join("/tmp", "patient-care-automation-state.json");
+const BLOB_STATE_PATH = "arogyavani/state.json";
 const MAX_LOGS = 100;
 const MAX_ALERTS = 100;
 const MAX_PATIENTS = 200;
@@ -44,6 +46,31 @@ function createInitialStore(): StorePayload {
     helplineTransfers: [],
     activeCall: null,
     updatedAt: new Date().toISOString(),
+  };
+}
+
+function hasVercelBlob(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
+}
+
+function normalizeRemoteStore(remote: unknown): StorePayload | null {
+  if (!remote || typeof remote !== "object") return null;
+  const data = remote as Partial<StorePayload>;
+  if (!Array.isArray(data.patients)) return null;
+  return {
+    patients: data.patients,
+    checkInLogs: Array.isArray(data.checkInLogs) ? data.checkInLogs : [],
+    caretakerAlerts: Array.isArray(data.caretakerAlerts)
+      ? data.caretakerAlerts
+      : [],
+    helplineTransfers: Array.isArray(data.helplineTransfers)
+      ? data.helplineTransfers
+      : [],
+    activeCall: data.activeCall ?? null,
+    updatedAt:
+      typeof data.updatedAt === "string"
+        ? data.updatedAt
+        : new Date().toISOString(),
   };
 }
 
@@ -96,6 +123,20 @@ async function saveStore(store: StorePayload): Promise<void> {
     // Non-fatal in read-only environments
   }
 
+  if (hasVercelBlob()) {
+    try {
+      await put(BLOB_STATE_PATH, JSON.stringify(store), {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: "application/json",
+      });
+    } catch {
+      // Keep local fallback active if Vercel Blob write fails
+    }
+    return;
+  }
+
   const db = getFirestoreDb();
   if (db) {
     try {
@@ -106,43 +147,54 @@ async function saveStore(store: StorePayload): Promise<void> {
   }
 }
 
-async function readStore(): Promise<{ store: StorePayload; usingFirestore: boolean }> {
-  const db = getFirestoreDb();
+async function readStore(): Promise<{
+  store: StorePayload;
+  storageMode: CentralState["storageMode"];
+}> {
   let store = loadLocalStore();
 
+  if (hasVercelBlob()) {
+    try {
+      const result = await get(BLOB_STATE_PATH, {
+        access: "private",
+        useCache: false,
+      });
+      if (result?.statusCode === 200 && result.stream) {
+        const remote = await new Response(result.stream).json();
+        const normalized = normalizeRemoteStore(remote);
+        if (normalized) {
+          store = normalized;
+          globalThis.__patientCareStore = store;
+        }
+      }
+      return { store, storageMode: "VERCEL_BLOB" };
+    } catch {
+      // Fall through to local store if Vercel Blob read fails
+    }
+  }
+
+  const db = getFirestoreDb();
   if (db) {
     try {
       const snap = await getDoc(doc(db, "patient_care_central", "live"));
       if (snap.exists()) {
-        const remote = snap.data() as StorePayload;
-        if (remote && Array.isArray(remote.patients)) {
-          store = {
-            patients: Array.isArray(remote.patients) ? remote.patients : [],
-            checkInLogs: Array.isArray(remote.checkInLogs)
-              ? remote.checkInLogs
-              : [],
-            caretakerAlerts: Array.isArray(remote.caretakerAlerts)
-              ? remote.caretakerAlerts
-              : [],
-            helplineTransfers: Array.isArray(remote.helplineTransfers)
-              ? remote.helplineTransfers
-              : [],
-            activeCall: remote.activeCall ?? null,
-            updatedAt: remote.updatedAt ?? new Date().toISOString(),
-          };
+        const normalized = normalizeRemoteStore(snap.data());
+        if (normalized) {
+          store = normalized;
           globalThis.__patientCareStore = store;
         }
       }
+      return { store, storageMode: "FIRESTORE" };
     } catch {
       // Use local store if Firestore read fails
     }
   }
 
-  return { store, usingFirestore: Boolean(db) };
+  return { store, storageMode: "LOCAL_STORE" };
 }
 
 export async function getCentralState(): Promise<CentralState> {
-  const { store, usingFirestore } = await readStore();
+  const { store, storageMode } = await readStore();
 
   return {
     patients: [...store.patients],
@@ -151,7 +203,7 @@ export async function getCentralState(): Promise<CentralState> {
     helplineTransfers: [...store.helplineTransfers],
     activeCall: store.activeCall ? { ...store.activeCall } : null,
     updatedAt: store.updatedAt,
-    storageMode: usingFirestore ? "FIRESTORE" : "LOCAL_STORE",
+    storageMode,
   };
 }
 

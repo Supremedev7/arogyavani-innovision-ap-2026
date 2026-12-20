@@ -20,6 +20,7 @@ interface ReadinessInfo {
   hasTwilioCreds: boolean;
   hasFromNumber: boolean;
   helplineConfigured: boolean;
+  blobConfigured: boolean;
   firebaseConfigured: boolean;
   geminiConfigured: boolean;
   appUrl: string;
@@ -270,7 +271,7 @@ export default function LiveCallPage() {
 
             <div
               className={`rounded-3xl p-5 flex items-start gap-3 ${
-                readiness.firebaseConfigured
+                readiness.blobConfigured || readiness.firebaseConfigured
                   ? "bg-[var(--ok-bg)] text-[var(--ok-ink)]"
                   : "bg-white border border-[var(--hairline)] text-[var(--ink)]"
               }`}
@@ -279,9 +280,11 @@ export default function LiveCallPage() {
               <div className="text-[0.875rem] leading-[1.4]">
                 <p className="font-semibold">State storage</p>
                 <p className="opacity-80 mt-0.5">
-                  {readiness.firebaseConfigured
-                    ? "Firebase Firestore connected"
-                    : "Local session JSON (add Firebase for serverless persistence)"}
+                  {readiness.blobConfigured
+                    ? "Vercel Blob (persistent)"
+                    : readiness.firebaseConfigured
+                      ? "Firebase Firestore connected"
+                      : "Local session JSON fallback"}
                 </p>
               </div>
             </div>
