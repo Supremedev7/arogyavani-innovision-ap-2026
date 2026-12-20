@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Volume2 } from "lucide-react";
 import { VoiceWaveSvg } from "@/components/MedicalSvgs";
 import protocolsJson from "@/data/protocols.json";
@@ -20,19 +20,44 @@ const TRACK_TABS: Array<{ key: ConditionTrack; label: string }> = [
 export function CheckInPreview() {
   const [selected, setSelected] = useState<ConditionTrack>("DAILY_MEDICINE");
   const [speaking, setSpeaking] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const protocol = PROTOCOLS[selected];
 
-  function playPrompt() {
-    if (typeof window === "undefined") return;
-    if ("speechSynthesis" in window) {
+  function stopAudio() {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
+    setSpeaking(false);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  function playPrompt() {
+    if (typeof window === "undefined") return;
+    stopAudio();
     const audioPath = getAudioPathForTrack(selected);
     const audio = new Audio(audioPath);
+    audioRef.current = audio;
     setSpeaking(true);
     audio.onended = () => setSpeaking(false);
     audio.onerror = () => {
+      audioRef.current = null;
       if ("speechSynthesis" in window) {
         const utter = new SpeechSynthesisUtterance(protocol.telugu_voice_prompt);
         utter.lang = "te-IN";
@@ -101,7 +126,10 @@ export function CheckInPreview() {
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => setSelected(tab.key)}
+                    onClick={() => {
+                      stopAudio();
+                      setSelected(tab.key);
+                    }}
                     className={`px-4 py-2 rounded-full text-[0.9rem] cursor-pointer transition-colors duration-200 ${
                       active
                         ? "bg-[var(--accent)] text-white font-semibold shadow-sm"

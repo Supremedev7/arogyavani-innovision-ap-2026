@@ -3,12 +3,7 @@ import path from "node:path";
 import twilio from "twilio";
 import { resolveLocalAudioPath } from "./audio";
 import { getProtocol } from "./gemini";
-import {
-  appendCaretakerAlert,
-  appendCheckInLog,
-  savePatientRecord,
-  setActiveCallSession,
-} from "./store";
+import { makeId, mutateStore } from "./store";
 import type { ActiveCallSession, PatientRecord } from "./types";
 
 export function getAppBaseUrl(): string {
@@ -275,59 +270,74 @@ export async function dispatchCheckinForPatient(
   const protocol = getProtocol(patient.condition_track);
 
   if (patient.phone_status === "NO_PHONE") {
+    const now = new Date().toISOString();
     const updatedPatient: PatientRecord = {
       ...patient,
       status: "NO_PHONE_ROUTED",
-      last_checkin_at: new Date().toISOString(),
+      last_checkin_at: now,
     };
-    await savePatientRecord(updatedPatient);
-
-    await appendCheckInLog({
-      patient_id: patient.id,
-      patient_name: patient.patient_name,
-      track: patient.condition_track,
-      event_type: "NO_PHONE_ROUTED",
-      summary: `Patient has NO_PHONE — check-in automatically routed to Caretaker (${patient.caretaker_phone}) & ASHA/ANM (${patient.health_worker_phone}).`,
-    });
 
     const teluguHandoff = `${patient.patient_name} (${patient.age} సం., ${patient.village_area}) గారికి ఫోన్ లేదు. దయచేసి ${protocol.label} కోసం నేరుగా ఇంటికి వెళ్లి లేదా పలకరించి OK లేదా ISSUE అని నిర్ధారించండి.`;
 
-    const caretakerSend = await sendCaretakerMessage({
-      to: patient.caretaker_phone,
-      body: `[Patient Care Fallback] ${teluguHandoff}`,
-    });
+    const [caretakerSend, workerSend] = await Promise.all([
+      sendCaretakerMessage({
+        to: patient.caretaker_phone,
+        body: `[Patient Care Fallback] ${teluguHandoff}`,
+      }),
+      sendCaretakerMessage({
+        to: patient.health_worker_phone,
+        body: `[ASHA/ANM Home Visit Alert] ${teluguHandoff}`,
+      }),
+    ]);
 
-    await appendCaretakerAlert({
-      patient_id: patient.id,
-      patient_name: patient.patient_name,
-      recipient_role: "CARETAKER",
-      recipient_phone: patient.caretaker_phone,
-      channel: caretakerSend.channel,
-      severity: "INFO",
-      title: `No-Mobile Fallback → Caretaker Check-In Prompt`,
-      message: `${patient.patient_name} (${patient.village_area}) has NO_PHONE. Please check recovery & medicines and confirm OK or ISSUE below.`,
-      telugu_message: teluguHandoff,
-      action_required: true,
-      resolved_status: "PENDING",
-    });
-
-    const workerSend = await sendCaretakerMessage({
-      to: patient.health_worker_phone,
-      body: `[ASHA/ANM Home Visit Alert] ${teluguHandoff}`,
-    });
-
-    await appendCaretakerAlert({
-      patient_id: patient.id,
-      patient_name: patient.patient_name,
-      recipient_role: "HEALTH_WORKER",
-      recipient_phone: patient.health_worker_phone,
-      channel: workerSend.channel,
-      severity: "INFO",
-      title: `No-Mobile Fallback → ASHA / ANM Visit Prompt`,
-      message: `Local Health Worker assigned for ${patient.patient_name} (${patient.diagnosis}). Tap OK or ISSUE after visit.`,
-      telugu_message: teluguHandoff,
-      action_required: true,
-      resolved_status: "PENDING",
+    await mutateStore((store) => {
+      const pIdx = store.patients.findIndex((p) => p.id === updatedPatient.id);
+      if (pIdx >= 0) {
+        store.patients[pIdx] = updatedPatient;
+      } else {
+        store.patients.unshift(updatedPatient);
+      }
+      store.checkInLogs.unshift({
+        id: makeId("log"),
+        patient_id: patient.id,
+        patient_name: patient.patient_name,
+        track: patient.condition_track,
+        event_type: "NO_PHONE_ROUTED",
+        summary: `Patient has NO_PHONE — check-in automatically routed to Caretaker (${patient.caretaker_phone}) & ASHA/ANM (${patient.health_worker_phone}).`,
+        timestamp: now,
+      });
+      store.caretakerAlerts.unshift(
+        {
+          id: makeId("alert"),
+          patient_id: patient.id,
+          patient_name: patient.patient_name,
+          recipient_role: "HEALTH_WORKER",
+          recipient_phone: patient.health_worker_phone,
+          channel: workerSend.channel,
+          severity: "INFO",
+          title: `No-Mobile Fallback → ASHA / ANM Visit Prompt`,
+          message: `Local Health Worker assigned for ${patient.patient_name} (${patient.diagnosis}). Tap OK or ISSUE after visit.`,
+          telugu_message: teluguHandoff,
+          action_required: true,
+          resolved_status: "PENDING",
+          timestamp: now,
+        },
+        {
+          id: makeId("alert"),
+          patient_id: patient.id,
+          patient_name: patient.patient_name,
+          recipient_role: "CARETAKER",
+          recipient_phone: patient.caretaker_phone,
+          channel: caretakerSend.channel,
+          severity: "INFO",
+          title: `No-Mobile Fallback → Caretaker Check-In Prompt`,
+          message: `${patient.patient_name} (${patient.village_area}) has NO_PHONE. Please check recovery & medicines and confirm OK or ISSUE below.`,
+          telugu_message: teluguHandoff,
+          action_required: true,
+          resolved_status: "PENDING",
+          timestamp: now,
+        }
+      );
     });
 
     return { mode: "NO_PHONE_ROUTED", patient: updatedPatient };
@@ -339,6 +349,7 @@ export async function dispatchCheckinForPatient(
     teluguPrompt: protocol.telugu_voice_prompt,
   });
 
+  const now = new Date().toISOString();
   const activeCall: ActiveCallSession = {
     call_id: `call-${Date.now().toString(36)}`,
     patient_id: patient.id,
@@ -349,17 +360,20 @@ export async function dispatchCheckinForPatient(
     diagnosis: patient.diagnosis,
     telugu_prompt: protocol.telugu_voice_prompt,
     step: "RINGING",
-    started_at: new Date().toISOString(),
+    started_at: now,
   };
 
-  await setActiveCallSession(activeCall);
-
-  await appendCheckInLog({
-    patient_id: patient.id,
-    patient_name: patient.patient_name,
-    track: patient.condition_track,
-    event_type: "CHECKIN_TRIGGERED",
-    summary: `Automated Telugu voice check-in (${protocol.label}) ringing on patient phone (${callResult.channel}).`,
+  await mutateStore((store) => {
+    store.activeCall = activeCall;
+    store.checkInLogs.unshift({
+      id: makeId("log"),
+      patient_id: patient.id,
+      patient_name: patient.patient_name,
+      track: patient.condition_track,
+      event_type: "CHECKIN_TRIGGERED",
+      summary: `Automated Telugu voice check-in (${protocol.label}) ringing on patient phone (${callResult.channel}).`,
+      timestamp: now,
+    });
   });
 
   return {

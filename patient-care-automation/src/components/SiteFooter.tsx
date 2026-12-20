@@ -64,6 +64,11 @@ export function SiteFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/live-call" className="footer-menu-link">
+                  Live Call Test
+                </Link>
+              </li>
+              <li>
                 <Link href="/keypad" className="footer-menu-link">
                   2G Voice Line
                 </Link>

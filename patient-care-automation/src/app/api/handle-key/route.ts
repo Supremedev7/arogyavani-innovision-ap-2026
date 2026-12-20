@@ -2,13 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { classifySpokenSymptom } from "@/lib/gemini";
 import {
-  appendCaretakerAlert,
-  appendCheckInLog,
-  appendHelplineTransfer,
   findPatientById,
   getCentralState,
-  savePatientRecord,
-  setActiveCallSession,
+  makeId,
+  mutateStore,
 } from "@/lib/store";
 import {
   buildTwimlGather,
@@ -125,28 +122,36 @@ export async function POST(req: NextRequest) {
     if (isInConfirmStep && digit === "2") {
       const cancelMsg =
         "సరే అండీ, హెల్ప్‌లైన్ కాల్ రద్దు చేయబడింది. జాగ్రత్తగా ఉండండి.";
-      await savePatientRecord({
-        ...patient,
-        status: "NORMAL",
-        last_checkin_at: new Date().toISOString(),
-      });
-      await appendCheckInLog({
-        patient_id: patient.id,
-        patient_name: patient.patient_name,
-        track: patient.condition_track,
-        event_type: "FALSE_ALARM_CANCELLED",
-        digit_pressed: "2",
-        triage_level: "NORMAL",
-        summary: "Patient pressed 2 to cancel 2-step emergency confirmation.",
-      });
-      if (activeCall && activeCall.patient_id === patient.id) {
-        await setActiveCallSession({
-          ...activeCall,
-          step: "COMPLETED",
-          pending_symptom: undefined,
-          last_response_telugu: cancelMsg,
+      const now = new Date().toISOString();
+      await mutateStore((store) => {
+        const pIdx = store.patients.findIndex((p) => p.id === patient.id);
+        if (pIdx >= 0) {
+          store.patients[pIdx] = {
+            ...store.patients[pIdx],
+            status: "NORMAL",
+            last_checkin_at: now,
+          };
+        }
+        store.checkInLogs.unshift({
+          id: makeId("log"),
+          patient_id: patient.id,
+          patient_name: patient.patient_name,
+          track: patient.condition_track,
+          event_type: "FALSE_ALARM_CANCELLED",
+          digit_pressed: "2",
+          triage_level: "NORMAL",
+          summary: "Patient pressed 2 to cancel 2-step emergency confirmation.",
+          timestamp: now,
         });
-      }
+        if (store.activeCall && store.activeCall.patient_id === patient.id) {
+          store.activeCall = {
+            ...store.activeCall,
+            step: "COMPLETED",
+            pending_symptom: undefined,
+            last_response_telugu: cancelMsg,
+          };
+        }
+      });
       if (isTwilioForm) {
         return new NextResponse(buildTwimlSay(cancelMsg), {
           headers: { "Content-Type": "text/xml" },
@@ -197,12 +202,16 @@ export async function POST(req: NextRequest) {
         const detectedSymptom =
           triage.matchedSymptom || spokenText || "Serious symptom reported";
         if (activeCall && activeCall.patient_id === patient.id) {
-          await setActiveCallSession({
-            ...activeCall,
-            step: "CONFIRM_CRITICAL",
-            confirm_prompt: CONFIRM_CRITICAL_TELUGU,
-            pending_symptom: detectedSymptom,
-            last_response_telugu: CONFIRM_CRITICAL_TELUGU,
+          await mutateStore((store) => {
+            if (store.activeCall && store.activeCall.patient_id === patient.id) {
+              store.activeCall = {
+                ...store.activeCall,
+                step: "CONFIRM_CRITICAL",
+                confirm_prompt: CONFIRM_CRITICAL_TELUGU,
+                pending_symptom: detectedSymptom,
+                last_response_telugu: CONFIRM_CRITICAL_TELUGU,
+              };
+            }
           });
         }
 
@@ -250,63 +259,75 @@ export async function POST(req: NextRequest) {
       const bridgeMsg =
         "మీ కాల్‌ను వెంటనే 104 / 108 మెడికల్ హెల్ప్‌లైన్ డాక్టర్‌కు కలుపుతున్నాము. దయచేసి లైన్‌లో ఉండండి.";
 
-      await savePatientRecord({
-        ...patient,
-        status: "HELPLINE_FORWARDED",
-        last_checkin_at: new Date().toISOString(),
-      });
-
-      await appendCheckInLog({
-        patient_id: patient.id,
-        patient_name: patient.patient_name,
-        track: patient.condition_track,
-        event_type: "HELPLINE_FORWARDED",
-        digit_pressed: digit ?? "1",
-        spoken_text: spokenText || savedPendingSymptom,
-        triage_level: "CRITICAL",
-        summary: `HELPLINE_FORWARDED (${helplineNumber}): ${symptomSummary}`,
-      });
-
-      const transfer = await appendHelplineTransfer({
-        patient_id: patient.id,
-        patient_name: patient.patient_name,
-        age: patient.age,
-        village_area: patient.village_area,
-        condition_track: patient.condition_track,
-        diagnosis: patient.diagnosis,
-        medicines: patient.medicines,
-        reported_symptom: symptomSummary,
-        helpline_number: helplineNumber,
-        transfer_mode: hasTwilioDial ? "TWILIO_DIAL" : "SIMULATED_DIAL",
-        status: "ACTIVE_TRANSFER",
-      });
-
       const urgentBody = `URGENT HELPLINE TRANSFER: ${patient.patient_name} (${patient.age}y, ${patient.village_area}) reported "${symptomSummary}". Diagnosis: ${patient.diagnosis}. Live call forwarded to ${helplineNumber}.`;
       const caretakerSend = await sendCaretakerMessage({
         to: patient.caretaker_phone,
         body: urgentBody,
       });
 
-      await appendCaretakerAlert({
-        patient_id: patient.id,
-        patient_name: patient.patient_name,
-        recipient_role: "CARETAKER",
-        recipient_phone: patient.caretaker_phone,
-        channel: caretakerSend.channel,
-        severity: "RED",
-        title: `URGENT: Call Forwarded to ${helplineNumber}`,
-        message: urgentBody,
-        telugu_message: `${patient.patient_name} గారికి తీవ్రమైన లక్షణం ("${symptomSummary}") ఉన్నందున 104/108 హెల్ప్‌లైన్‌కు కాల్ కలపబడింది. వెంటనే సంప్రదించండి.`,
-      });
-
-      if (activeCall && activeCall.patient_id === patient.id) {
-        await setActiveCallSession({
-          ...activeCall,
-          step: "FORWARDED_TO_HELPLINE",
-          pending_symptom: undefined,
-          last_response_telugu: bridgeMsg,
+      const now = new Date().toISOString();
+      const transfer = await mutateStore((store) => {
+        const pIdx = store.patients.findIndex((p) => p.id === patient.id);
+        if (pIdx >= 0) {
+          store.patients[pIdx] = {
+            ...store.patients[pIdx],
+            status: "HELPLINE_FORWARDED",
+            last_checkin_at: now,
+          };
+        }
+        store.checkInLogs.unshift({
+          id: makeId("log"),
+          patient_id: patient.id,
+          patient_name: patient.patient_name,
+          track: patient.condition_track,
+          event_type: "HELPLINE_FORWARDED",
+          digit_pressed: digit ?? "1",
+          spoken_text: spokenText || savedPendingSymptom,
+          triage_level: "CRITICAL",
+          summary: `HELPLINE_FORWARDED (${helplineNumber}): ${symptomSummary}`,
+          timestamp: now,
         });
-      }
+        const newTransfer = {
+          id: makeId("hl"),
+          patient_id: patient.id,
+          patient_name: patient.patient_name,
+          age: patient.age,
+          village_area: patient.village_area,
+          condition_track: patient.condition_track,
+          diagnosis: patient.diagnosis,
+          medicines: patient.medicines,
+          reported_symptom: symptomSummary,
+          helpline_number: helplineNumber,
+          transfer_mode: hasTwilioDial
+            ? ("TWILIO_DIAL" as const)
+            : ("SIMULATED_DIAL" as const),
+          status: "ACTIVE_TRANSFER" as const,
+          created_at: now,
+        };
+        store.helplineTransfers.unshift(newTransfer);
+        store.caretakerAlerts.unshift({
+          id: makeId("alert"),
+          patient_id: patient.id,
+          patient_name: patient.patient_name,
+          recipient_role: "CARETAKER",
+          recipient_phone: patient.caretaker_phone,
+          channel: caretakerSend.channel,
+          severity: "RED",
+          title: `URGENT: Call Forwarded to ${helplineNumber}`,
+          message: urgentBody,
+          telugu_message: `${patient.patient_name} గారికి తీవ్రమైన లక్షణం ("${symptomSummary}") ఉన్నందున 104/108 హెల్ప్‌లైన్‌కు కాల్ కలపబడింది. వెంటనే సంప్రదించండి.`,
+          timestamp: now,
+        });
+        if (store.activeCall && store.activeCall.patient_id === patient.id) {
+          store.activeCall = {
+            ...store.activeCall,
+            step: "FORWARDED_TO_HELPLINE",
+            pending_symptom: undefined,
+            last_response_telugu: bridgeMsg,
+          };
+        }
+        return newTransfer;
+      });
 
       if (isTwilioForm) {
         return new NextResponse(
@@ -329,49 +350,56 @@ export async function POST(req: NextRequest) {
       const okTelugu =
         "ధన్యవాదాలు! మీరు మందులు వేసుకుని ఆరోగ్యంగా ఉన్నందుకు సంతోషం. జాగ్రత్తగా ఉండండి.";
 
-      await savePatientRecord({
-        ...patient,
-        status: "NORMAL",
-        last_checkin_at: new Date().toISOString(),
-      });
-
-      await appendCheckInLog({
-        patient_id: patient.id,
-        patient_name: patient.patient_name,
-        track: patient.condition_track,
-        event_type: "NORMAL",
-        digit_pressed: digit,
-        spoken_text: spokenText,
-        triage_level: "NORMAL",
-        summary: `Check-in completed (${patient.condition_track}): Medicine taken / feeling fine.`,
-      });
-
       const greenBody = `OK Update: ${patient.patient_name} (${patient.village_area}) completed ${patient.condition_track} voice check-in (Status: NORMAL).`;
       const caretakerSend = await sendCaretakerMessage({
         to: patient.caretaker_phone,
         body: greenBody,
       });
 
-      await appendCaretakerAlert({
-        patient_id: patient.id,
-        patient_name: patient.patient_name,
-        recipient_role: "CARETAKER",
-        recipient_phone: patient.caretaker_phone,
-        channel: caretakerSend.channel,
-        severity: "GREEN",
-        title: "Medicine / Recovery Check-In Completed (OK)",
-        message: greenBody,
-        telugu_message: `${patient.patient_name} గారు సమయానికి మందులు వేసుకున్నారు / ఆరోగ్యంగా ఉన్నారు.`,
-      });
-
-      if (activeCall && activeCall.patient_id === patient.id) {
-        await setActiveCallSession({
-          ...activeCall,
-          step: "COMPLETED",
-          pending_symptom: undefined,
-          last_response_telugu: okTelugu,
+      const now = new Date().toISOString();
+      await mutateStore((store) => {
+        const pIdx = store.patients.findIndex((p) => p.id === patient.id);
+        if (pIdx >= 0) {
+          store.patients[pIdx] = {
+            ...store.patients[pIdx],
+            status: "NORMAL",
+            last_checkin_at: now,
+          };
+        }
+        store.checkInLogs.unshift({
+          id: makeId("log"),
+          patient_id: patient.id,
+          patient_name: patient.patient_name,
+          track: patient.condition_track,
+          event_type: "NORMAL",
+          digit_pressed: digit,
+          spoken_text: spokenText,
+          triage_level: "NORMAL",
+          summary: `Check-in completed (${patient.condition_track}): Medicine taken / feeling fine.`,
+          timestamp: now,
         });
-      }
+        store.caretakerAlerts.unshift({
+          id: makeId("alert"),
+          patient_id: patient.id,
+          patient_name: patient.patient_name,
+          recipient_role: "CARETAKER",
+          recipient_phone: patient.caretaker_phone,
+          channel: caretakerSend.channel,
+          severity: "GREEN",
+          title: "Medicine / Recovery Check-In Completed (OK)",
+          message: greenBody,
+          telugu_message: `${patient.patient_name} గారు సమయానికి మందులు వేసుకున్నారు / ఆరోగ్యంగా ఉన్నారు.`,
+          timestamp: now,
+        });
+        if (store.activeCall && store.activeCall.patient_id === patient.id) {
+          store.activeCall = {
+            ...store.activeCall,
+            step: "COMPLETED",
+            pending_symptom: undefined,
+            last_response_telugu: okTelugu,
+          };
+        }
+      });
 
       if (isTwilioForm) {
         return new NextResponse(buildTwimlSay(okTelugu), {
@@ -393,49 +421,56 @@ export async function POST(req: NextRequest) {
     const mildNote =
       triage.matchedSymptom || spokenText || "Missed dose / mild discomfort";
 
-    await savePatientRecord({
-      ...patient,
-      status: "MILD_ISSUE",
-      last_checkin_at: new Date().toISOString(),
-    });
-
-    await appendCheckInLog({
-      patient_id: patient.id,
-      patient_name: patient.patient_name,
-      track: patient.condition_track,
-      event_type: "MILD_ISSUE",
-      digit_pressed: digit,
-      spoken_text: spokenText,
-      triage_level: "MILD_ISSUE",
-      summary: `Missed dose / mild side effect reported: ${mildNote}`,
-    });
-
     const yellowBody = `Follow-Up Needed: ${patient.patient_name} (${patient.village_area}) reported "${mildNote}" during ${patient.condition_track} check-in. Please assist.`;
     const caretakerSend = await sendCaretakerMessage({
       to: patient.caretaker_phone,
       body: yellowBody,
     });
 
-    await appendCaretakerAlert({
-      patient_id: patient.id,
-      patient_name: patient.patient_name,
-      recipient_role: "CARETAKER",
-      recipient_phone: patient.caretaker_phone,
-      channel: caretakerSend.channel,
-      severity: "YELLOW",
-      title: "Missed Dose / Mild Side-Effect Follow-Up Alert",
-      message: yellowBody,
-      telugu_message: `${patient.patient_name} గారికి చిన్న అసౌకర్యం లేదా మందులు ఆలస్యమయ్యాయి (${mildNote}). దయచేసి పలకరించండి.`,
-    });
-
-    if (activeCall && activeCall.patient_id === patient.id) {
-      await setActiveCallSession({
-        ...activeCall,
-        step: "COMPLETED",
-        pending_symptom: undefined,
-        last_response_telugu: mildTelugu,
+    const now = new Date().toISOString();
+    await mutateStore((store) => {
+      const pIdx = store.patients.findIndex((p) => p.id === patient.id);
+      if (pIdx >= 0) {
+        store.patients[pIdx] = {
+          ...store.patients[pIdx],
+          status: "MILD_ISSUE",
+          last_checkin_at: now,
+        };
+      }
+      store.checkInLogs.unshift({
+        id: makeId("log"),
+        patient_id: patient.id,
+        patient_name: patient.patient_name,
+        track: patient.condition_track,
+        event_type: "MILD_ISSUE",
+        digit_pressed: digit,
+        spoken_text: spokenText,
+        triage_level: "MILD_ISSUE",
+        summary: `Missed dose / mild side effect reported: ${mildNote}`,
+        timestamp: now,
       });
-    }
+      store.caretakerAlerts.unshift({
+        id: makeId("alert"),
+        patient_id: patient.id,
+        patient_name: patient.patient_name,
+        recipient_role: "CARETAKER",
+        recipient_phone: patient.caretaker_phone,
+        channel: caretakerSend.channel,
+        severity: "YELLOW",
+        title: "Missed Dose / Mild Side-Effect Follow-Up Alert",
+        message: yellowBody,
+        telugu_message: `${patient.patient_name} గారికి చిన్న అసౌకర్యం లేదా మందులు ఆలస్యమయ్యాయి (${mildNote}). దయచేసి పలకరించండి.`,
+        timestamp: now,
+      });
+      if (store.activeCall && store.activeCall.patient_id === patient.id) {
+        store.activeCall = {
+          ...store.activeCall,
+          step: "COMPLETED",
+          pending_symptom: undefined,
+          last_response_telugu: mildTelugu,
+        };
+      }
+    });
 
     if (isTwilioForm) {
       return new NextResponse(buildTwimlSay(mildTelugu), {

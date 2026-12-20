@@ -337,6 +337,10 @@ export default function KeypadPage() {
   async function submitSpokenReply(overrideText?: string) {
     const reply = (overrideText ?? spokenText).trim();
     if (!reply || !activeCall) return;
+    if (activeCall.step === "RINGING") {
+      setInfoNote("Answer the ringing call first before speaking a reply.");
+      return;
+    }
     setBusy(true);
     setInfoNote(null);
     setErrorMsg(null);
@@ -684,7 +688,7 @@ export default function KeypadPage() {
                 <button
                   type="button"
                   onClick={startMic}
-                  disabled={busy || !activeCall}
+                  disabled={busy || !activeCall || isRinging}
                   className={`ui-btn shrink-0 ${
                     listening ? "bg-[var(--crit-solid)] text-white" : "ui-btn-subtle"
                   }`}
@@ -695,7 +699,7 @@ export default function KeypadPage() {
                 <input
                   value={spokenText}
                   onChange={(e) => setSpokenText(e.target.value)}
-                  disabled={!activeCall}
+                  disabled={!activeCall || isRinging}
                   maxLength={500}
                   aria-label="Spoken Telugu or English reply"
                   placeholder="Enter a spoken Telugu or English reply"
@@ -703,7 +707,7 @@ export default function KeypadPage() {
                 />
                 <button
                   type="submit"
-                  disabled={busy || !activeCall || !spokenText.trim()}
+                  disabled={busy || !activeCall || isRinging || !spokenText.trim()}
                   className="ui-btn ui-btn-primary shrink-0"
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
@@ -721,7 +725,7 @@ export default function KeypadPage() {
                       key={s}
                       type="button"
                       onClick={() => void submitSpokenReply(s)}
-                      disabled={busy || !activeCall}
+                      disabled={busy || !activeCall || isRinging}
                       className="rounded-full bg-[var(--surface-tint)] hover:bg-[var(--crit-bg)] hover:text-[var(--crit-ink)] text-[var(--ink)] px-4 py-2 text-[0.875rem] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
                     >
                       {s}

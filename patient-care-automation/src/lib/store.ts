@@ -193,6 +193,19 @@ async function readStore(): Promise<{
   return { store, storageMode: "LOCAL_STORE" };
 }
 
+export async function mutateStore<T>(
+  mutator: (store: StorePayload) => T
+): Promise<T> {
+  const { store } = await readStore();
+  const result = mutator(store);
+  store.patients = store.patients.slice(0, MAX_PATIENTS);
+  store.checkInLogs = store.checkInLogs.slice(0, MAX_LOGS);
+  store.caretakerAlerts = store.caretakerAlerts.slice(0, MAX_ALERTS);
+  store.helplineTransfers = store.helplineTransfers.slice(0, MAX_TRANSFERS);
+  await saveStore(store);
+  return result;
+}
+
 export async function getCentralState(): Promise<CentralState> {
   const { store, storageMode } = await readStore();
 
@@ -342,6 +355,8 @@ export async function setActiveCallSession(
   await saveStore(store);
 }
 
+export { makeId };
+export type { StorePayload };
 export async function resetCentralState(): Promise<CentralState> {
   const fresh = createInitialStore();
   await saveStore(fresh);
