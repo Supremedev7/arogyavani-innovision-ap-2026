@@ -6,12 +6,20 @@ import { dispatchCheckinForPatient } from "@/lib/telecom";
 export const dynamic = "force-dynamic";
 
 const TriggerSchema = z.object({
-  patientId: z.string().min(1),
+  patientId: z.string().trim().min(1).max(120),
 });
 
 export async function POST(req: NextRequest) {
   try {
-    const raw = await req.json();
+    let raw: unknown;
+    try {
+      raw = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body" },
+        { status: 400 }
+      );
+    }
     const parsed = TriggerSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(

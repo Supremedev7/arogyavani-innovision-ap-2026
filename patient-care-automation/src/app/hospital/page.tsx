@@ -1,18 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
 import {
-  ArrowLeft,
-  Building2,
-  CheckCircle2,
-  Loader2,
-  PhoneCall,
-  Plus,
-  Sparkles,
-  Trash2,
-  Users,
-} from "lucide-react";
+  getEligibleSchemes,
+  mapTrackToClinicalNeed,
+  type IncomeCategory,
+} from "@/data/sanjeevani";
 import type { ConditionTrack, PatientRecord, PhoneStatus } from "@/lib/types";
 
 interface HospitalEntryResponse {
@@ -23,6 +20,30 @@ interface HospitalEntryResponse {
     callChannel?: string;
   };
 }
+
+const INTAKE_TEMPLATES = [
+  {
+    presetId: "preset_1_medicine",
+    title: "Hypertension and diabetes elder",
+    detail:
+      "68-year-old resident in Mummidivaram with a keypad phone. Starts daily Telugu medicine confirmation.",
+    actionLabel: "Load and dispatch",
+  },
+  {
+    presetId: "preset_2_nophone",
+    title: "Post-surgery discharge, no phone",
+    detail:
+      "72-year-old resident in Amalapuram without a personal mobile. Routes straight to caretaker and ASHA worker.",
+    actionLabel: "Load and route",
+  },
+  {
+    presetId: "preset_3_cancer",
+    title: "Post-chemotherapy cycle follow-up",
+    detail:
+      "54-year-old resident in Kakinada Rural. Screens for fever or chills with two-step helpline transfer.",
+    actionLabel: "Load and dispatch",
+  },
+] as const;
 
 export default function HospitalEntryPage() {
   const [loading, setLoading] = useState(false);
@@ -35,18 +56,29 @@ export default function HospitalEntryPage() {
   const [conditionTrack, setConditionTrack] =
     useState<ConditionTrack>("DAILY_MEDICINE");
   const [diagnosis, setDiagnosis] = useState(
-    "Hypertension & Diabetes Follow-up"
+    "Hypertension and diabetes follow-up"
   );
+  const [incomeCategory, setIncomeCategory] =
+    useState<IncomeCategory>("BPL_RICE_CARD");
   const [phoneStatus, setPhoneStatus] = useState<PhoneStatus>("HAS_PHONE");
-  const [patientPhone, setPatientPhone] = useState("+91-98480-11223");
-  const [caretakerPhone, setCaretakerPhone] = useState("+91-98480-44556");
-  const [healthWorkerPhone, setHealthWorkerPhone] = useState("+91-94401-77889");
+  const [patientPhone, setPatientPhone] = useState("+919848011223");
+  const [caretakerPhone, setCaretakerPhone] = useState("+919848044556");
+  const [healthWorkerPhone, setHealthWorkerPhone] = useState("+919440177889");
   const [medicines, setMedicines] = useState([
-    { name: "Metformin 500mg", timing: "Morning & Night after meals" },
+    { name: "Metformin 500mg", timing: "Morning and night after meals" },
     { name: "Amlodipine 5mg", timing: "Morning after breakfast" },
   ]);
 
-  async function triggerPreset(presetId: string) {
+  const matchingSchemes = useMemo(() => {
+    const numericAge = Number(age) || 65;
+    return getEligibleSchemes({
+      age: numericAge,
+      income: incomeCategory,
+      need: mapTrackToClinicalNeed(conditionTrack),
+    }).slice(0, 4);
+  }, [age, conditionTrack, incomeCategory]);
+
+  async function triggerTemplate(presetId: string) {
     setLoading(true);
     setError(null);
     try {
@@ -57,11 +89,13 @@ export default function HospitalEntryPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Failed to trigger hospital preset");
+        throw new Error(data.error || "Could not create intake record.");
       }
       setResult(data as HospitalEntryResponse);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save record");
+      setError(
+        err instanceof Error ? err.message : "Could not create intake record."
+      );
     } finally {
       setLoading(false);
     }
@@ -81,7 +115,12 @@ export default function HospitalEntryPage() {
           village_area: villageArea,
           condition_track: conditionTrack,
           diagnosis,
-          medicines: medicines.filter((m) => m.name.trim().length > 0),
+          medicines: medicines
+            .filter((m) => m.name.trim().length > 0)
+            .map((m) => ({
+              name: m.name.trim(),
+              timing: m.timing.trim() || "As prescribed",
+            })),
           phone_status: phoneStatus,
           patient_phone: phoneStatus === "HAS_PHONE" ? patientPhone : undefined,
           caretaker_phone: caretakerPhone,
@@ -90,409 +129,462 @@ export default function HospitalEntryPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Failed to enroll patient");
+        throw new Error(data.error || "Could not enroll patient.");
       }
       setResult(data as HospitalEntryResponse);
       setPatientName("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Enrollment failed");
+      setError(
+        err instanceof Error ? err.message : "Could not enroll patient."
+      );
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-14">
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white"
-          >
-            <ArrowLeft className="h-4 w-4" /> Hub
-          </Link>
-          <div className="text-center">
-            <h1 className="text-sm sm:text-base font-bold text-white flex items-center justify-center gap-2">
-              <Building2 className="h-4 w-4 text-emerald-400" />
-              Hospital Discharge &amp; Treatment Trigger
-            </h1>
-            <p className="text-[11px] text-slate-400">
-              Staff Entry Automatically Starts Telugu Voice / Fallback Check-Ins
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/keypad"
-              className="rounded-lg bg-sky-600/20 border border-sky-500/40 px-2.5 py-1 text-xs font-semibold text-sky-300"
-            >
-              /keypad
-            </Link>
-            <Link
-              href="/central"
-              className="rounded-lg bg-rose-600/20 border border-rose-500/40 px-2.5 py-1 text-xs font-semibold text-rose-300"
-            >
-              /central
-            </Link>
-          </div>
+    <div className="min-h-[100svh] clinical-aura text-[var(--ink)] flex flex-col">
+      <SiteHeader active="hospital" />
+
+      <main className="flex-1 w-full max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 pt-10 pb-16 space-y-10">
+        <div className="max-w-[58ch] space-y-3">
+          <h1 className="text-[clamp(2.2rem,4vw,3.5rem)] leading-[1.02] tracking-[-0.03em] font-semibold">
+            Sanjeevani CareX intake demo
+          </h1>
+          <p className="text-[1.0625rem] leading-[1.58] text-[var(--muted)]">
+            This downstream demo simulates a discharge record uploaded from
+            Sanjeevani CareX. Saving a record immediately starts automated
+            Telugu voice follow-up across chronic recovery, elderly pills, or
+            side effects — or routes no-phone patients to their caretaker and
+            ASHA worker.
+          </p>
         </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
-        {/* 3 One-Click Presets */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-white flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-amber-400" />
-              1-Click Realistic Hospital Record Presets (Instant Automation)
-            </h2>
-            {loading && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Dispatching...
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <button
-              type="button"
-              onClick={() => void triggerPreset("preset_1_medicine")}
-              disabled={loading}
-              className="text-left rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 p-4 space-y-2 transition cursor-pointer disabled:opacity-50"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-300">
-                  PRESET 1 • DAILY MEDICINE
-                </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">
-                  HAS_PHONE
-                </span>
-              </div>
-              <div className="text-sm font-bold text-white">
-                68yo BP / Diabetes Elder
-              </div>
-              <p className="text-xs text-slate-300">
-                Calls elder&apos;s keypad phone in Telugu to verify morning &amp;
-                night tablets.
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void triggerPreset("preset_2_nophone")}
-              disabled={loading}
-              className="text-left rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 p-4 space-y-2 transition cursor-pointer disabled:opacity-50"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-amber-300">
-                  PRESET 2 • POST-DISCHARGE
-                </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/30 text-amber-200">
-                  NO_PHONE
-                </span>
-              </div>
-              <div className="text-sm font-bold text-white">
-                72yo Post-Surgery (No Mobile)
-              </div>
-              <p className="text-xs text-slate-300">
-                Skips patient call and auto-routes check-in to Caretaker &amp;
-                ASHA/ANM worker.
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void triggerPreset("preset_3_cancer")}
-              disabled={loading}
-              className="text-left rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 p-4 space-y-2 transition cursor-pointer disabled:opacity-50"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-rose-300">
-                  PRESET 3 • LONG-TERM CANCER
-                </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-500/30 text-rose-200">
-                  CRITICAL DEMO
-                </span>
-              </div>
-              <div className="text-sm font-bold text-white">
-                54yo Post-Chemo Oncology
-              </div>
-              <p className="text-xs text-slate-300">
-                Screens for chemo fever/chills and tests live Helpline
-                (&lt;Dial&gt;) transfer.
-              </p>
-            </button>
-          </div>
-        </section>
 
         {error && (
-          <div className="rounded-xl border border-rose-500/50 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+          <div
+            role="alert"
+            className="rounded-2xl bg-[var(--crit-bg)] text-[var(--crit-ink)] px-5 py-4 text-[0.9375rem] font-semibold"
+          >
             {error}
           </div>
         )}
 
         {result && (
-          <section className="rounded-2xl border-2 border-emerald-500/70 bg-emerald-950/30 p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-emerald-300">
-                <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                Hospital Record Logged &amp; Automation Started!
-              </div>
-              <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-slate-900 text-emerald-300 border border-emerald-500/30">
-                {result.dispatch.mode}
-              </span>
+          <section className="tab-swap rounded-3xl bg-[var(--ok-bg)] text-[var(--ok-ink)] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 border border-[#b9dfc7]">
+            <div className="space-y-1.5">
+              <p className="text-[1.125rem] font-semibold">
+                {result.dispatch.mode === "VOICE_CALL_RINGING"
+                  ? "Record saved and Telugu check-in call is ringing."
+                  : "Record saved and follow-up routed to caretaker and ASHA worker."}
+              </p>
+              <p className="text-[0.9375rem] tabular-nums">
+                {result.patient.patient_name}, {result.patient.age} years,{" "}
+                {result.patient.village_area}. Scheduled follow-up days:{" "}
+                {result.patient.checkin_schedule_days.join(", ")}.
+              </p>
             </div>
-
-            <div className="text-xs text-slate-200 space-y-1">
-              <div>
-                <strong>Patient:</strong> {result.patient.patient_name} (
-                {result.patient.age}y, {result.patient.village_area}) •{" "}
-                <strong>Track:</strong> {result.patient.condition_track}
-              </div>
-              <div>
-                <strong>Scheduled Days:</strong>{" "}
-                {result.patient.checkin_schedule_days.join(", ")}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-4 shrink-0">
               {result.dispatch.mode === "VOICE_CALL_RINGING" ? (
-                <Link
-                  href="/keypad"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 px-4 py-2 text-xs font-bold text-white"
-                >
-                  <PhoneCall className="h-4 w-4" />
-                  Answer Incoming Call on /keypad
+                <Link href="/keypad" className="ui-btn ui-btn-primary">
+                  Open voice line
                 </Link>
               ) : (
-                <Link
-                  href="/central"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2 text-xs font-bold text-white"
-                >
-                  <Users className="h-4 w-4" />
-                  Confirm No-Phone Handoff on /central
+                <Link href="/central" className="ui-btn ui-btn-primary">
+                  Confirm handoff
                 </Link>
               )}
               <Link
                 href="/central"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200"
+                className="nav-link text-[0.9375rem] font-semibold text-[var(--ok-ink)]"
+                style={{ textDecorationColor: "currentColor" }}
               >
-                Open /central Database
+                View care queue
               </Link>
             </div>
           </section>
         )}
 
-        {/* Custom Hospital Entry Form */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-          <h2 className="text-sm font-bold text-white mb-4">
-            Or Enter Custom Hospital Treatment / Discharge Record
-          </h2>
-          <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Patient Name *
-                </label>
-                <input
-                  required
-                  value={patientName}
-                  onChange={(e) => setPatientName(e.target.value)}
-                  placeholder="e.g., Smt. Lakshmi Narayana"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Age *
-                </label>
-                <input
-                  required
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={age}
-                  onChange={(e) => setAge(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Village / Area *
-                </label>
-                <input
-                  required
-                  value={villageArea}
-                  onChange={(e) => setVillageArea(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+          {/* Left asymmetric column: Discharge form */}
+          <section className="lg:col-span-8 fluid-panel p-6 sm:p-10 space-y-8">
+            <h2 className="text-[1.5rem] font-semibold tracking-[-0.02em]">
+              Enter patient record
+            </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Condition Check-In Track *
-                </label>
-                <select
-                  value={conditionTrack}
-                  onChange={(e) =>
-                    setConditionTrack(e.target.value as ConditionTrack)
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="DAILY_MEDICINE">
-                    Daily Medicine Check-Ins (BP/Sugar/Chronic)
-                  </option>
-                  <option value="POST_DISCHARGE">
-                    Post-Discharge Health &amp; Side-Effect Check-Ins
-                  </option>
-                  <option value="LONG_TERM_CANCER">
-                    Long-Term / Post-Chemo Cancer Check-Ins
-                  </option>
-                </select>
+            <form
+              onSubmit={(e) => void handleFormSubmit(e)}
+              className="space-y-6"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-5">
+                <div className="sm:col-span-6">
+                  <label
+                    htmlFor="patient-name"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    Patient name
+                  </label>
+                  <input
+                    id="patient-name"
+                    required
+                    value={patientName}
+                    onChange={(e) => setPatientName(e.target.value)}
+                    placeholder="Smt. Lakshmi Narayana"
+                    className="ui-field"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="patient-age"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    Age
+                  </label>
+                  <input
+                    id="patient-age"
+                    required
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    className="ui-field tabular-nums"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label
+                    htmlFor="village-area"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    Village or mandal
+                  </label>
+                  <input
+                    id="village-area"
+                    required
+                    value={villageArea}
+                    onChange={(e) => setVillageArea(e.target.value)}
+                    className="ui-field"
+                  />
+                </div>
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label
+                    htmlFor="condition-track"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    Follow-up track
+                  </label>
+                  <select
+                    id="condition-track"
+                    value={conditionTrack}
+                    onChange={(e) =>
+                      setConditionTrack(e.target.value as ConditionTrack)
+                    }
+                    className="ui-field"
+                  >
+                    <option value="DAILY_MEDICINE">
+                      Daily medicine adherence (BP, diabetes)
+                    </option>
+                    <option value="POST_DISCHARGE">
+                      Post-discharge recovery and side effects
+                    </option>
+                    <option value="LONG_TERM_CANCER">
+                      Long-term oncology and post-chemo care
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="income-category"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    Household card category
+                  </label>
+                  <select
+                    id="income-category"
+                    value={incomeCategory}
+                    onChange={(e) =>
+                      setIncomeCategory(e.target.value as IncomeCategory)
+                    }
+                    className="ui-field"
+                  >
+                    <option value="BPL_RICE_CARD">
+                      White / Rice Card (up to ₹5L)
+                    </option>
+                    <option value="APL">Above Poverty Line (APL)</option>
+                    <option value="GOVT_EMPLOYEE">Government employee</option>
+                    <option value="JOURNALIST">Accredited journalist</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Diagnosis / Discharge Note *
+                <label
+                  htmlFor="diagnosis"
+                  className="block text-[0.9375rem] font-semibold mb-1.5"
+                >
+                  Diagnosis or discharge note
                 </label>
                 <input
+                  id="diagnosis"
                   required
                   value={diagnosis}
                   onChange={(e) => setDiagnosis(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="ui-field"
                 />
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Patient Mobile Availability
-                </label>
-                <select
-                  value={phoneStatus}
-                  onChange={(e) =>
-                    setPhoneStatus(e.target.value as PhoneStatus)
-                  }
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="HAS_PHONE">HAS_PHONE (Voice Call)</option>
-                  <option value="NO_PHONE">NO_PHONE (ASHA Fallback)</option>
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label
+                    htmlFor="phone-status"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    Patient phone availability
+                  </label>
+                  <select
+                    id="phone-status"
+                    value={phoneStatus}
+                    onChange={(e) =>
+                      setPhoneStatus(e.target.value as PhoneStatus)
+                    }
+                    className="ui-field"
+                  >
+                    <option value="HAS_PHONE">
+                      Has personal keypad or mobile phone
+                    </option>
+                    <option value="NO_PHONE">
+                      No personal phone (route to caretaker and ASHA)
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="patient-phone"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    Patient phone number
+                  </label>
+                  <input
+                    id="patient-phone"
+                    type="tel"
+                    value={patientPhone}
+                    onChange={(e) => setPatientPhone(e.target.value)}
+                    disabled={phoneStatus === "NO_PHONE"}
+                    placeholder="+919848011223"
+                    className="ui-field tabular-nums"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Patient Phone
-                </label>
-                <input
-                  value={patientPhone}
-                  onChange={(e) => setPatientPhone(e.target.value)}
-                  disabled={phoneStatus === "NO_PHONE"}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white disabled:opacity-40"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Caretaker Phone *
-                </label>
-                <input
-                  required
-                  value={caretakerPhone}
-                  onChange={(e) => setCaretakerPhone(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Health Worker (ASHA/ANM) *
-                </label>
-                <input
-                  required
-                  value={healthWorkerPhone}
-                  onChange={(e) => setHealthWorkerPhone(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                />
-              </div>
-            </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-300">
-                  Medicines &amp; Timings
-                </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMedicines((prev) => [
-                      ...prev,
-                      { name: "", timing: "Morning" },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add Medicine
-                </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label
+                    htmlFor="caretaker-phone"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    Family caretaker phone
+                  </label>
+                  <input
+                    id="caretaker-phone"
+                    type="tel"
+                    required
+                    value={caretakerPhone}
+                    onChange={(e) => setCaretakerPhone(e.target.value)}
+                    className="ui-field tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="worker-phone"
+                    className="block text-[0.9375rem] font-semibold mb-1.5"
+                  >
+                    ASHA or ANM worker phone
+                  </label>
+                  <input
+                    id="worker-phone"
+                    type="tel"
+                    required
+                    value={healthWorkerPhone}
+                    onChange={(e) => setHealthWorkerPhone(e.target.value)}
+                    className="ui-field tabular-nums"
+                  />
+                </div>
               </div>
-              <div className="space-y-2">
-                {medicines.map((m, idx) => (
-                  <div key={idx} className="flex gap-2">
-                    <input
-                      value={m.name}
-                      onChange={(e) =>
-                        setMedicines((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, name: e.target.value } : item
-                          )
-                        )
-                      }
-                      placeholder="Medicine name"
-                      className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
-                    />
-                    <input
-                      value={m.timing}
-                      onChange={(e) =>
-                        setMedicines((prev) =>
-                          prev.map((item, i) =>
-                            i === idx
-                              ? { ...item, timing: e.target.value }
-                              : item
-                          )
-                        )
-                      }
-                      placeholder="Timing"
-                      className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
-                    />
-                    {medicines.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
+
+              <div className="space-y-3 pt-1">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[0.9375rem] font-semibold">
+                    Prescribed medicines and timings
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMedicines((prev) => [
+                        ...prev,
+                        { name: "", timing: "Morning" },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1.5 text-[0.9rem] font-semibold text-[var(--ink)] nav-link cursor-pointer"
+                    style={{ textDecorationColor: "currentColor" }}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Add medicine
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {medicines.map((m, idx) => (
+                    <div key={idx} className="flex gap-2.5">
+                      <input
+                        value={m.name}
+                        onChange={(e) =>
                           setMedicines((prev) =>
-                            prev.filter((_, i) => i !== idx)
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, name: e.target.value }
+                                : item
+                            )
                           )
                         }
-                        className="rounded-xl border border-slate-700 px-2.5 text-slate-400 hover:text-rose-400 cursor-pointer"
-                        aria-label="Remove medicine"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
+                        aria-label={`Medicine ${idx + 1} name`}
+                        placeholder="Medicine name"
+                        className="ui-field flex-1"
+                      />
+                      <input
+                        value={m.timing}
+                        onChange={(e) =>
+                          setMedicines((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, timing: e.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        aria-label={`Medicine ${idx + 1} timing`}
+                        placeholder="Dosage timing"
+                        className="ui-field flex-1"
+                      />
+                      {medicines.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMedicines((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          aria-label={`Remove medicine ${idx + 1}`}
+                          className="ui-btn ui-btn-subtle px-3"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={loading || !patientName.trim()}
+                  className="ui-btn ui-btn-primary px-7 h-12"
+                >
+                  {loading && (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {loading
+                    ? "Enrolling and dispatching"
+                    : "Save record and start check-in"}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Right asymmetric column: Quick templates + live Sanjeevani scheme preview */}
+          <aside className="lg:col-span-4 space-y-10">
+            <section className="space-y-5">
+              <div className="space-y-1">
+                <h2 className="text-[1.25rem] font-semibold tracking-[-0.015em]">
+                  Sample intake records
+                </h2>
+                <p className="text-[0.9rem] text-[var(--muted)]">
+                  Load a realistic discharge case to test voice calls or
+                  no-phone routing in one step.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {INTAKE_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.presetId}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void triggerTemplate(tpl.presetId)}
+                    className="w-full text-left fluid-card fluid-card-hover p-5 space-y-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="text-[1rem] font-semibold text-[var(--ink)]">
+                      {tpl.title}
+                    </div>
+                    <p className="text-[0.875rem] leading-[1.45] text-[var(--muted)]">
+                      {tpl.detail}
+                    </p>
+                    <div className="text-[0.875rem] font-semibold underline underline-offset-4 pt-1">
+                      {tpl.actionLabel}
+                    </div>
+                  </button>
                 ))}
               </div>
-            </div>
+            </section>
 
-            <button
-              type="submit"
-              disabled={loading || !patientName.trim()}
-              className="w-full sm:w-auto rounded-xl bg-emerald-600 hover:bg-emerald-500 px-6 py-3 text-sm font-bold text-white cursor-pointer disabled:opacity-50"
-            >
-              {loading
-                ? "Enrolling & Dispatching..."
-                : "Save Hospital Record & Start Automated Check-In"}
-            </button>
-          </form>
-        </section>
+            {/* Live deterministic Sanjeevani Benefit-Stacker Preview */}
+            <section className="clinical-dark-aura text-[var(--field-1-ink)] rounded-3xl p-6 space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-[1.2rem] font-semibold tracking-[-0.015em]">
+                  Matching AP schemes
+                </h2>
+                <p className="text-[0.875rem] opacity-85">
+                  Preview based on the age, card category, and track selected in
+                  the form.
+                </p>
+              </div>
+
+              <ul className="space-y-3.5 text-[0.9rem] leading-[1.45]">
+                {matchingSchemes.map((scheme) => (
+                  <li key={scheme.id} className="space-y-0.5">
+                    <div className="font-semibold flex items-baseline justify-between gap-2">
+                      <span>{scheme.name}</span>
+                      <span className="tabular-nums opacity-85 shrink-0">
+                        {scheme.helpline}
+                      </span>
+                    </div>
+                    <p className="text-[0.8125rem] opacity-85">
+                      {scheme.benefit}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="pt-2">
+                <Link
+                  href="/sanjeevani#benefit-stacker"
+                  className="nav-link text-[0.9rem] font-semibold"
+                  style={{ textDecorationColor: "currentColor" }}
+                >
+                  Open full scheme directory
+                </Link>
+              </div>
+            </section>
+          </aside>
+        </div>
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

@@ -13,16 +13,20 @@ import {
 import {
   buildTwimlGather,
   buildTwimlHelplineDial,
+  buildTwimlSay,
+  getAppBaseUrl,
   sendCaretakerMessage,
+  validateTwilioSignature,
 } from "@/lib/telecom";
 
 export const dynamic = "force-dynamic";
 
 const HandleKeySchema = z.object({
-  patientId: z.string().min(1),
-  digit: z.string().optional(),
-  spokenText: z.string().optional(),
+  patientId: z.string().trim().min(1).max(120),
+  digit: z.string().trim().max(8).optional(),
+  spokenText: z.string().trim().max(500).optional(),
   confirmed: z.boolean().optional(),
+  step: z.enum(["confirm"]).optional(),
 });
 
 const CONFIRM_CRITICAL_TELUGU =
@@ -35,19 +39,59 @@ export async function POST(req: NextRequest) {
       "application/x-www-form-urlencoded"
     );
 
-    let patientId = req.nextUrl.searchParams.get("patientId") ?? "";
+    let patientId = (req.nextUrl.searchParams.get("patientId") ?? "").trim();
+    const stepParam = req.nextUrl.searchParams.get("step");
     let digit: string | undefined;
     let spokenText: string | undefined;
     let confirmed = req.nextUrl.searchParams.get("confirmed") === "true";
+    let isConfirmStepParam = stepParam === "confirm";
 
     if (isTwilioForm) {
       const form = await req.formData();
-      const d = form.get("Digits");
-      const s = form.get("SpeechResult");
+      const formParams: Record<string, string> = {};
+      form.forEach((value, key) => {
+        if (typeof value === "string") {
+          formParams[key] = value;
+        }
+      });
+
+      const expectedUrl = `${getAppBaseUrl()}${req.nextUrl.pathname}${req.nextUrl.search}`;
+      const signature = req.headers.get("x-twilio-signature");
+      if (
+        !validateTwilioSignature({
+          url: expectedUrl,
+          signature,
+          formParams,
+        })
+      ) {
+        return NextResponse.json(
+          { error: "Invalid Twilio webhook signature" },
+          { status: 403 }
+        );
+      }
+
+      if (!patientId) {
+        return NextResponse.json(
+          { error: "patientId query parameter is required" },
+          { status: 400 }
+        );
+      }
+
+      const d = formParams.Digits;
+      const s = formParams.SpeechResult;
       digit = typeof d === "string" ? d.trim() : undefined;
-      spokenText = typeof s === "string" ? s.trim() : undefined;
+      spokenText =
+        typeof s === "string" ? s.trim().slice(0, 500) : undefined;
     } else {
-      const raw = await req.json();
+      let raw: unknown;
+      try {
+        raw = await req.json();
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid JSON request body" },
+          { status: 400 }
+        );
+      }
       const parsed = HandleKeySchema.safeParse(raw);
       if (!parsed.success) {
         return NextResponse.json(
@@ -56,9 +100,10 @@ export async function POST(req: NextRequest) {
         );
       }
       patientId = parsed.data.patientId;
-      digit = parsed.data.digit?.trim();
-      spokenText = parsed.data.spokenText?.trim();
+      digit = parsed.data.digit;
+      spokenText = parsed.data.spokenText;
       confirmed = Boolean(parsed.data.confirmed);
+      isConfirmStepParam = isConfirmStepParam || parsed.data.step === "confirm";
     }
 
     const patient = await findPatientById(patientId);
@@ -72,11 +117,12 @@ export async function POST(req: NextRequest) {
     const state = await getCentralState();
     const activeCall = state.activeCall;
     const isInConfirmStep =
-      activeCall?.patient_id === patient.id &&
-      activeCall.step === "CONFIRM_CRITICAL";
+      isConfirmStepParam ||
+      (activeCall?.patient_id === patient.id &&
+        activeCall.step === "CONFIRM_CRITICAL");
 
-    // Handle false alarm cancellation during 2-step confirmation
-    if (isInConfirmStep && digit === "2" && !confirmed) {
+    // Handle false alarm cancellation during 2-step confirmation (works for both JSON & Twilio webhooks)
+    if (isInConfirmStep && digit === "2") {
       const cancelMsg =
         "సరే అండీ, హెల్ప్‌లైన్ కాల్ రద్దు చేయబడింది. జాగ్రత్తగా ఉండండి.";
       await savePatientRecord({
@@ -93,18 +139,18 @@ export async function POST(req: NextRequest) {
         triage_level: "NORMAL",
         summary: "Patient pressed 2 to cancel 2-step emergency confirmation.",
       });
-      if (activeCall) {
+      if (activeCall && activeCall.patient_id === patient.id) {
         await setActiveCallSession({
           ...activeCall,
           step: "COMPLETED",
+          pending_symptom: undefined,
           last_response_telugu: cancelMsg,
         });
       }
       if (isTwilioForm) {
-        return new NextResponse(
-          `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="te-IN">${cancelMsg}</Say></Response>`,
-          { headers: { "Content-Type": "text/xml" } }
-        );
+        return new NextResponse(buildTwimlSay(cancelMsg), {
+          headers: { "Content-Type": "text/xml" },
+        });
       }
       return NextResponse.json({
         ok: true,
@@ -114,8 +160,30 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Re-prompt cleanly if caller presses another key or stays silent during 2-step confirmation
+    if (isInConfirmStep && digit !== "1" && !confirmed && !spokenText) {
+      if (isTwilioForm) {
+        const actionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
+          patient.id
+        )}&step=confirm`;
+        return new NextResponse(
+          buildTwimlGather({
+            teluguPrompt: CONFIRM_CRITICAL_TELUGU,
+            actionUrl,
+          }),
+          { headers: { "Content-Type": "text/xml" } }
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        step: "CONFIRM_CRITICAL",
+        triage: "CRITICAL",
+        teluguPrompt: CONFIRM_CRITICAL_TELUGU,
+      });
+    }
+
     const isConfirmedCritical =
-      confirmed || (isInConfirmStep && digit === "1");
+      (confirmed && digit !== "2") || (isInConfirmStep && digit === "1");
 
     const triage = await classifySpokenSymptom({
       patient,
@@ -126,21 +194,22 @@ export async function POST(req: NextRequest) {
     // CRITICAL -> 2-step confirmation first, then <Dial> Helpline Forwarding
     if (triage.triage === "CRITICAL" || isConfirmedCritical) {
       if (!isConfirmedCritical) {
+        const detectedSymptom =
+          triage.matchedSymptom || spokenText || "Serious symptom reported";
         if (activeCall && activeCall.patient_id === patient.id) {
           await setActiveCallSession({
             ...activeCall,
             step: "CONFIRM_CRITICAL",
             confirm_prompt: CONFIRM_CRITICAL_TELUGU,
+            pending_symptom: detectedSymptom,
             last_response_telugu: CONFIRM_CRITICAL_TELUGU,
           });
         }
 
         if (isTwilioForm) {
-          const baseUrl =
-            process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
-          const actionUrl = `${baseUrl}/api/handle-key?patientId=${encodeURIComponent(
+          const actionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
             patient.id
-          )}&confirmed=true`;
+          )}&step=confirm`;
           return new NextResponse(
             buildTwimlGather({
               teluguPrompt: CONFIRM_CRITICAL_TELUGU,
@@ -163,10 +232,17 @@ export async function POST(req: NextRequest) {
       const helplineNumber =
         process.env.HELPLINE_PHONE?.trim() || "104 / 108 Medical Helpline";
       const hasTwilioDial = Boolean(
-        process.env.HELPLINE_PHONE?.trim() &&
-          process.env.TWILIO_ACCOUNT_SID?.trim()
+        isTwilioForm &&
+          process.env.HELPLINE_PHONE?.trim() &&
+          process.env.TWILIO_ACCOUNT_SID?.trim() &&
+          process.env.TWILIO_AUTH_TOKEN?.trim()
       );
+      const savedPendingSymptom =
+        activeCall?.patient_id === patient.id
+          ? activeCall.pending_symptom
+          : undefined;
       const symptomSummary =
+        savedPendingSymptom ||
         triage.matchedSymptom ||
         spokenText ||
         "Critical symptom confirmed (Pressed 3 -> 1)";
@@ -186,7 +262,7 @@ export async function POST(req: NextRequest) {
         track: patient.condition_track,
         event_type: "HELPLINE_FORWARDED",
         digit_pressed: digit ?? "1",
-        spoken_text: spokenText,
+        spoken_text: spokenText || savedPendingSymptom,
         triage_level: "CRITICAL",
         summary: `HELPLINE_FORWARDED (${helplineNumber}): ${symptomSummary}`,
       });
@@ -227,6 +303,7 @@ export async function POST(req: NextRequest) {
         await setActiveCallSession({
           ...activeCall,
           step: "FORWARDED_TO_HELPLINE",
+          pending_symptom: undefined,
           last_response_telugu: bridgeMsg,
         });
       }
@@ -291,15 +368,15 @@ export async function POST(req: NextRequest) {
         await setActiveCallSession({
           ...activeCall,
           step: "COMPLETED",
+          pending_symptom: undefined,
           last_response_telugu: okTelugu,
         });
       }
 
       if (isTwilioForm) {
-        return new NextResponse(
-          `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="te-IN">${okTelugu}</Say></Response>`,
-          { headers: { "Content-Type": "text/xml" } }
-        );
+        return new NextResponse(buildTwimlSay(okTelugu), {
+          headers: { "Content-Type": "text/xml" },
+        });
       }
 
       return NextResponse.json({
@@ -355,15 +432,15 @@ export async function POST(req: NextRequest) {
       await setActiveCallSession({
         ...activeCall,
         step: "COMPLETED",
+        pending_symptom: undefined,
         last_response_telugu: mildTelugu,
       });
     }
 
     if (isTwilioForm) {
-      return new NextResponse(
-        `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="te-IN">${mildTelugu}</Say></Response>`,
-        { headers: { "Content-Type": "text/xml" } }
-      );
+      return new NextResponse(buildTwimlSay(mildTelugu), {
+        headers: { "Content-Type": "text/xml" },
+      });
     }
 
     return NextResponse.json({

@@ -41,7 +41,15 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const raw = await req.json();
+    let raw: unknown;
+    try {
+      raw = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body" },
+        { status: 400 }
+      );
+    }
     const parsed = StateActionSchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
@@ -59,7 +67,7 @@ export async function POST(req: NextRequest) {
 
     if (payload.action === "ANSWER_CALL") {
       const state = await getCentralState();
-      if (state.activeCall) {
+      if (state.activeCall && state.activeCall.step === "RINGING") {
         await setActiveCallSession({
           ...state.activeCall,
           step: "IN_CALL",

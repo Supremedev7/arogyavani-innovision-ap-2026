@@ -108,6 +108,7 @@ export interface ActiveCallSession {
   diagnosis: string;
   telugu_prompt: string;
   confirm_prompt?: string;
+  pending_symptom?: string;
   step:
     | "RINGING"
     | "IN_CALL"

@@ -12,6 +12,16 @@ import type {
 } from "./types";
 
 const STATE_FILE = path.join("/tmp", "patient-care-automation-state.json");
+const MAX_LOGS = 100;
+const MAX_ALERTS = 100;
+const MAX_PATIENTS = 200;
+const MAX_TRANSFERS = 200;
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+}
 
 interface StorePayload {
   patients: PatientRecord[];
@@ -77,7 +87,11 @@ async function saveStore(store: StorePayload): Promise<void> {
   globalThis.__patientCareStore = store;
 
   try {
-    fs.writeFileSync(STATE_FILE, JSON.stringify(store), "utf-8");
+    const tmpFile = `${STATE_FILE}.${process.pid}.${Math.random()
+      .toString(36)
+      .slice(2, 6)}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(store), "utf-8");
+    fs.renameSync(tmpFile, STATE_FILE);
   } catch {
     // Non-fatal in read-only environments
   }
@@ -92,40 +106,65 @@ async function saveStore(store: StorePayload): Promise<void> {
   }
 }
 
-export async function getCentralState(): Promise<CentralState> {
+async function readStore(): Promise<{ store: StorePayload; usingFirestore: boolean }> {
   const db = getFirestoreDb();
   let store = loadLocalStore();
 
-  if (db && store.patients.length === 0) {
+  if (db) {
     try {
       const snap = await getDoc(doc(db, "patient_care_central", "live"));
       if (snap.exists()) {
         const remote = snap.data() as StorePayload;
         if (remote && Array.isArray(remote.patients)) {
-          store = remote;
+          store = {
+            patients: Array.isArray(remote.patients) ? remote.patients : [],
+            checkInLogs: Array.isArray(remote.checkInLogs)
+              ? remote.checkInLogs
+              : [],
+            caretakerAlerts: Array.isArray(remote.caretakerAlerts)
+              ? remote.caretakerAlerts
+              : [],
+            helplineTransfers: Array.isArray(remote.helplineTransfers)
+              ? remote.helplineTransfers
+              : [],
+            activeCall: remote.activeCall ?? null,
+            updatedAt: remote.updatedAt ?? new Date().toISOString(),
+          };
           globalThis.__patientCareStore = store;
         }
       }
     } catch {
-      // Use local store
+      // Use local store if Firestore read fails
     }
   }
 
+  return { store, usingFirestore: Boolean(db) };
+}
+
+export async function getCentralState(): Promise<CentralState> {
+  const { store, usingFirestore } = await readStore();
+
   return {
-    ...store,
-    storageMode: db ? "FIRESTORE" : "LOCAL_STORE",
+    patients: [...store.patients],
+    checkInLogs: [...store.checkInLogs],
+    caretakerAlerts: [...store.caretakerAlerts],
+    helplineTransfers: [...store.helplineTransfers],
+    activeCall: store.activeCall ? { ...store.activeCall } : null,
+    updatedAt: store.updatedAt,
+    storageMode: usingFirestore ? "FIRESTORE" : "LOCAL_STORE",
   };
 }
 
 export async function savePatientRecord(
   record: PatientRecord
 ): Promise<PatientRecord> {
-  const store = loadLocalStore();
+  const { store } = await readStore();
   const idx = store.patients.findIndex((p) => p.id === record.id);
   if (idx >= 0) {
     store.patients[idx] = record;
   } else {
     store.patients.unshift(record);
+    store.patients = store.patients.slice(0, MAX_PATIENTS);
   }
   await saveStore(store);
   return record;
@@ -134,23 +173,21 @@ export async function savePatientRecord(
 export async function findPatientById(
   patientId: string
 ): Promise<PatientRecord | undefined> {
-  const store = loadLocalStore();
+  const { store } = await readStore();
   return store.patients.find((p) => p.id === patientId);
 }
 
 export async function appendCheckInLog(
   log: Omit<CheckInLog, "id" | "timestamp">
 ): Promise<CheckInLog> {
-  const store = loadLocalStore();
+  const { store } = await readStore();
   const entry: CheckInLog = {
     ...log,
-    id: `log-${Date.now().toString(36)}-${Math.random()
-      .toString(36)
-      .slice(2, 6)}`,
+    id: makeId("log"),
     timestamp: new Date().toISOString(),
   };
   store.checkInLogs.unshift(entry);
-  store.checkInLogs = store.checkInLogs.slice(0, 100);
+  store.checkInLogs = store.checkInLogs.slice(0, MAX_LOGS);
   await saveStore(store);
   return entry;
 }
@@ -158,16 +195,14 @@ export async function appendCheckInLog(
 export async function appendCaretakerAlert(
   alert: Omit<CaretakerAlert, "id" | "timestamp">
 ): Promise<CaretakerAlert> {
-  const store = loadLocalStore();
+  const { store } = await readStore();
   const entry: CaretakerAlert = {
     ...alert,
-    id: `alert-${Date.now().toString(36)}-${Math.random()
-      .toString(36)
-      .slice(2, 6)}`,
+    id: makeId("alert"),
     timestamp: new Date().toISOString(),
   };
   store.caretakerAlerts.unshift(entry);
-  store.caretakerAlerts = store.caretakerAlerts.slice(0, 100);
+  store.caretakerAlerts = store.caretakerAlerts.slice(0, MAX_ALERTS);
   await saveStore(store);
   return entry;
 }
@@ -176,7 +211,7 @@ export async function resolveNoPhoneAlert(
   alertId: string,
   outcome: "OK" | "ISSUE"
 ): Promise<CaretakerAlert | null> {
-  const store = loadLocalStore();
+  const { store } = await readStore();
   const idx = store.caretakerAlerts.findIndex((a) => a.id === alertId);
   if (idx < 0) return null;
 
@@ -199,7 +234,7 @@ export async function resolveNoPhoneAlert(
   }
 
   store.checkInLogs.unshift({
-    id: `log-${Date.now().toString(36)}`,
+    id: makeId("log"),
     patient_id: updatedAlert.patient_id,
     patient_name: updatedAlert.patient_name,
     track: pIdx >= 0 ? store.patients[pIdx].condition_track : "POST_DISCHARGE",
@@ -210,6 +245,7 @@ export async function resolveNoPhoneAlert(
         : `No-Phone Handoff Reported ISSUE by ${updatedAlert.recipient_role}`,
     timestamp: new Date().toISOString(),
   });
+  store.checkInLogs = store.checkInLogs.slice(0, MAX_LOGS);
 
   await saveStore(store);
   return updatedAlert;
@@ -218,15 +254,14 @@ export async function resolveNoPhoneAlert(
 export async function appendHelplineTransfer(
   transfer: Omit<HelplineTransfer, "id" | "created_at">
 ): Promise<HelplineTransfer> {
-  const store = loadLocalStore();
+  const { store } = await readStore();
   const entry: HelplineTransfer = {
     ...transfer,
-    id: `hl-${Date.now().toString(36)}-${Math.random()
-      .toString(36)
-      .slice(2, 6)}`,
+    id: makeId("hl"),
     created_at: new Date().toISOString(),
   };
   store.helplineTransfers.unshift(entry);
+  store.helplineTransfers = store.helplineTransfers.slice(0, MAX_TRANSFERS);
   await saveStore(store);
   return entry;
 }
@@ -234,7 +269,7 @@ export async function appendHelplineTransfer(
 export async function markHelplineConnected(
   transferId: string
 ): Promise<HelplineTransfer | null> {
-  const store = loadLocalStore();
+  const { store } = await readStore();
   const idx = store.helplineTransfers.findIndex((t) => t.id === transferId);
   if (idx < 0) return null;
 
@@ -250,7 +285,7 @@ export async function markHelplineConnected(
 export async function setActiveCallSession(
   call: ActiveCallSession | null
 ): Promise<void> {
-  const store = loadLocalStore();
+  const { store } = await readStore();
   store.activeCall = call;
   await saveStore(store);
 }

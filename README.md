@@ -26,5 +26,12 @@ npm run dev
 ```
 Open `http://localhost:3000` and launch `/hospital`, `/keypad`, and `/central` in side-by-side tabs.
 
+### Verification
+```bash
+npm test
+npm run lint
+npm run build
+```
+
 ## Pitch Deck
 - [ArogyaVani_Innovision_AP_2026.pptx](./ArogyaVani_Innovision_AP_2026.pptx)

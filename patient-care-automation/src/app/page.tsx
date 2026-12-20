@@ -1,197 +1,343 @@
-"use client";
-
+import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
 import {
   Activity,
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  Database,
-  PhoneCall,
+  Baby,
+  HeartPulse,
+  Pill,
   PhoneForwarded,
-  RotateCcw,
-  Users,
+  ShieldCheck,
 } from "lucide-react";
+import { CareBubbleCollage } from "@/components/CareBubbleCollage";
+import { CheckInPreview } from "@/components/CheckInPreview";
+import { CareXClosedLoopSvg } from "@/components/MedicalSvgs";
+import { Reveal } from "@/components/Reveal";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+
+const CARE_TIERS = [
+  {
+    icon: HeartPulse,
+    title: "Chronic diseases and post-surgery recovery",
+    detail:
+      "After CareX logs a hospital release or chronic treatment, automated calls track wound recovery, fever, breathlessness, and early warning signs without requiring clinic visits.",
+    cadence: "Days 1, 3, 7, 14, 30",
+    tone: "bg-white",
+  },
+  {
+    icon: Activity,
+    title: "Medication side-effect screening",
+    detail:
+      "Short Telugu voice prompts ask whether prescribed medicines are causing nausea, dizziness, rashes, or persistent vomiting, escalating serious reactions immediately.",
+    cadence: "Live Telugu triage",
+    tone: "bg-[#eaf4f1]",
+  },
+  {
+    icon: Pill,
+    title: "Elderly daily pill adherence",
+    detail:
+      "Calls basic 2G keypad phones to verify morning and night doses. Missed replies or no-phone elders route straight to family caretakers and local ASHA workers.",
+    cadence: "Morning & night loop",
+    tone: "bg-[#eaf4f1]",
+  },
+  {
+    icon: Baby,
+    title: "Maternal and pregnancy check-ins",
+    detail:
+      "Planned tier checking how expectant mothers feel week to week, flagging headaches, swelling, bleeding, or anything unusual so doctors and 102 Thalli Bidda act early.",
+    cadence: "Planned CareX tier",
+    tone: "bg-white",
+  },
+];
+
+const SANJEEVANI_HIGHLIGHTS = [
+  {
+    title: "Zero-portal Telugu voice loop",
+    status: "Live in demo",
+    detail:
+      "Works on any basic phone with 1 / 2 / 3 presses, natural Telugu speech, and automatic caretaker and ASHA routing when a resident has no phone.",
+  },
+  {
+    title: "41-test deterministic risk radar",
+    status: "Planned add-on",
+    detail:
+      "Reads Sanjeevani CareX lab trends (eGFR, urine ACR, FIB-4 liver score, Hb anaemia) to catch kidney decline and silent NCDs years earlier at zero extra AI cost.",
+  },
+  {
+    title: "DPDP voice consent and 48h audit",
+    status: "Planned add-on",
+    detail:
+      "Fifteen-second spoken Telugu consent receipt plus post-discharge proof-of-care verification checking free medicines and preventing illegal cash charges.",
+  },
+];
 
 export default function HomePage() {
-  const [resetting, setResetting] = useState(false);
-  const [resetMessage, setResetMessage] = useState<string | null>(null);
-
-  async function handleReset() {
-    setResetting(true);
-    setResetMessage(null);
-    try {
-      const res = await fetch("/api/state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "RESET_DEMO" }),
-      });
-      if (res.ok) {
-        setResetMessage("Central database and active call state cleared.");
-      }
-    } finally {
-      setResetting(false);
-    }
-  }
-
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-              <Activity className="h-5 w-5" />
+    <div className="min-h-[100svh] clinical-aura text-[var(--ink)] overflow-x-clip">
+      <SiteHeader active="home" />
+
+      {/* Subtle layered organic atmosphere shapes */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      >
+        <div className="subtle-dot-grid absolute inset-0 opacity-75" />
+        <div className="aura-blob absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-teal-300/20 blur-3xl" />
+        <div className="aura-blob-slow absolute top-[28vh] -right-28 w-[460px] h-[460px] rounded-full bg-emerald-200/25 blur-3xl" />
+      </div>
+
+      {/* Hero: Asymmetric editorial lead left + layered animated stethoscope & portrait right */}
+      <section className="max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 pt-10 pb-20 lg:pt-14 lg:pb-28">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+          <div className="lg:col-span-6 space-y-7">
+            <h1 className="text-[clamp(2.6rem,5.2vw,4.55rem)] leading-[0.98] tracking-[-0.035em] font-semibold text-[var(--ink)]">
+              <span className="mask-line">
+                <span className="hero-line" style={{ ["--i" as string]: 0 }}>
+                  Closed-loop care
+                </span>
+              </span>
+              <span className="mask-line">
+                <span className="hero-line" style={{ ["--i" as string]: 1 }}>
+                  for Sanjeevani CareX.
+                </span>
+              </span>
+            </h1>
+
+            <p
+              className="hero-rise text-[clamp(1.0625rem,1.35vw,1.25rem)] leading-[1.58] text-[var(--muted)] max-w-[46ch]"
+              style={{ ["--i" as string]: 1 }}
+            >
+              ArogyaVani is an extension for Andhra Pradesh&apos;s Project
+              Sanjeevani. Using discharge and treatment data uploaded from
+              Sanjeevani CareX, it runs automatic Telugu voice check-ins across
+              chronic recovery, elderly medications, side effects, and maternal
+              watch, demonstrated live here for Innovision AP 2026.
+            </p>
+
+            <div
+              className="hero-rise flex flex-wrap items-center gap-3.5 pt-1"
+              style={{ ["--i" as string]: 2 }}
+            >
+              <Link href="/hospital" className="ui-btn ui-btn-primary">
+                Run live CareX demo
+              </Link>
+              <Link href="/sanjeevani" className="ui-btn ui-btn-subtle">
+                Explore Sanjeevani add-on
+              </Link>
             </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold text-white">
-                Automated Voice-First Patient Care &amp; Escalation
-              </h1>
-              <p className="text-xs text-slate-400">
-                Zero Patient Portals • Telugu Voice Calls • No-Phone Fallback •
-                Live Helpline Forwarding
-              </p>
+
+            <div
+              className="hero-rise flex flex-wrap items-center gap-x-8 gap-y-3 pt-4 text-[0.9rem] text-[var(--muted)] tabular-nums"
+              style={{ ["--i" as string]: 3 }}
+            >
+              <div>
+                <span className="font-semibold text-[var(--ink)]">1,800</span>{" "}
+                PHCs &amp; UPHCs in trial
+              </div>
+              <div>
+                <span className="font-semibold text-[var(--ink)]">41</span> free
+                village blood tests
+              </div>
+              <div>
+                <span className="font-semibold text-[var(--ink)]">155337</span>{" "}
+                CareX DiNC line
+              </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleReset()}
-            disabled={resetting}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            {resetting ? "Resetting..." : "Reset Demo"}
-          </button>
+          {/* Right fluid round collage bubbles: elders, ANM nurse, expectant mother, ASHA worker */}
+          <div className="lg:col-span-6 relative">
+            <CareBubbleCollage />
+          </div>
         </div>
-      </header>
+      </section>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 space-y-8">
-        {resetMessage && (
-          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-            {resetMessage}
+      {/* Section 2: Animated Sanjeevani CareX Closed-Loop Diagram */}
+      <section className="max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 py-12 lg:py-16">
+        <Reveal className="fluid-panel p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-5 space-y-5">
+            <h2 className="text-[clamp(1.9rem,3vw,2.75rem)] leading-[1.08] tracking-[-0.025em] font-semibold text-[var(--ink)]">
+              One downstream loop powered by CareX
+            </h2>
+            <p className="text-[1.03125rem] leading-[1.58] text-[var(--muted)]">
+              We do not ask patients to adopt another app or portal. Data
+              originates solely inside Sanjeevani CareX when a clinic records a
+              visit or discharge; ArogyaVani automates outreach, catches risk
+              early, and returns every outcome to the care desk.
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link href="/central" className="ui-btn ui-btn-primary">
+                Open operations desk
+              </Link>
+              <Link href="/keypad" className="ui-btn ui-btn-subtle">
+                Preview handset
+              </Link>
+            </div>
           </div>
-        )}
 
-        <section className="space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-            Zero Portals • Zero App Downloads • Zero Typing for Elders
+          <div className="lg:col-span-7">
+            <CareXClosedLoopSvg className="w-full h-auto" />
           </div>
-          <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white max-w-3xl">
-            Automated Patient Follow-Up from Hospital Entry to Helpline Rescue
-          </h2>
-          <p className="text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
-            Automation triggers the moment hospital staff log a discharge or
-            treatment record—calling elders in Telugu over standard mobile
-            networks, routing to caretakers/ASHA workers when there is no phone,
-            and forwarding critical symptoms live to 104/108.
-          </p>
-        </section>
+        </Reveal>
+      </section>
 
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <Link
-            href="/hospital"
-            className="group rounded-2xl border border-slate-800 bg-slate-900/80 hover:border-emerald-500/60 p-6 flex flex-col justify-between gap-6 transition"
-          >
-            <div className="space-y-3">
-              <div className="h-11 w-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                <Building2 className="h-6 w-6" />
+      {/* Section 3: Asymmetric 4 Care Tiers Grid (Chronic, Side Effects, Elderly Pills, Maternal Watch) */}
+      <section className="max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 py-16 lg:py-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <Reveal className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+            <h2 className="text-[clamp(1.95rem,3.2vw,2.9rem)] leading-[1.06] tracking-[-0.025em] font-semibold text-[var(--ink)]">
+              Who this loop watches over
+            </h2>
+            <p className="text-[1.03125rem] leading-[1.58] text-[var(--muted)]">
+              Tailored Telugu call tracks focus human doctor and ASHA time only
+              where symptoms, missed doses, or recovery risks emerge.
+            </p>
+            <div className="pt-2 flex items-center gap-3 text-[0.9rem] font-semibold text-[var(--ink)]">
+              <PhoneForwarded className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+              Live transfer to 104 / 108 on urgent replies
+            </div>
+            <div className="flex items-center gap-3 text-[0.9rem] font-semibold text-[var(--ink)]">
+              <ShieldCheck className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+              No-phone fallback via caretaker &amp; ASHA
+            </div>
+          </Reveal>
+
+          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {CARE_TIERS.map((tier, idx) => {
+              const Icon = tier.icon;
+              return (
+                <Reveal
+                  key={tier.title}
+                  delayMs={idx * 70}
+                  className={idx % 2 === 1 ? "sm:translate-y-8" : ""}
+                >
+                  <article
+                    className={`fluid-card fluid-card-hover h-full p-7 space-y-4 ${tier.tone}`}
+                  >
+                    <div className="h-11 w-11 rounded-2xl bg-[var(--surface-tint)] text-[var(--accent)] flex items-center justify-center">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-[1.25rem] leading-[1.22] tracking-[-0.015em] font-semibold text-[var(--ink)]">
+                      {tier.title}
+                    </h3>
+                    <p className="text-[0.95rem] leading-[1.58] text-[var(--muted)]">
+                      {tier.detail}
+                    </p>
+                    <p className="text-[0.875rem] font-semibold text-[var(--accent)] pt-1">
+                      {tier.cadence}
+                    </p>
+                  </article>
+                </Reveal>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 4: Interactive Telugu Track Preview */}
+      <CheckInPreview />
+
+      {/* Section 5: Prominent Project Sanjeevani Add-On Showcase */}
+      <section className="max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 pt-16 lg:pt-24">
+        <Reveal className="clinical-dark-aura text-[var(--field-1-ink)] rounded-[2.25rem] p-8 sm:p-12 lg:p-16 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center overflow-hidden">
+          <div className="lg:col-span-5 space-y-6">
+            <h2 className="text-[clamp(2rem,3.4vw,3.1rem)] leading-[1.04] tracking-[-0.03em] font-semibold">
+              Built as a Sanjeevani scheme add-on
+            </h2>
+            <p className="text-[1rem] leading-[1.6] text-teal-50/85">
+              Project Sanjeevani already links 1,800 PHCs/UPHCs, 60 portals, and
+              41 free village tests. Our extension turns passive records into
+              proactive prevention, spoken DPDP consent, and zero-leak scheme
+              navigation across Andhra Pradesh.
+            </p>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link href="/sanjeevani" className="ui-btn ui-btn-inverse">
+                Open Sanjeevani hub
+              </Link>
+              <Link
+                href="/sanjeevani#benefit-stacker"
+                className="ui-btn bg-white/10 text-white hover:bg-white/18 border border-white/15"
+              >
+                Scheme finder
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            {SANJEEVANI_HIGHLIGHTS.map((item) => (
+              <div
+                key={item.title}
+                className="bg-white/8 border border-white/12 rounded-2xl p-6 space-y-2"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="text-[1.15rem] font-semibold text-white">
+                    {item.title}
+                  </h3>
+                  <span className="text-[0.8125rem] text-teal-200 font-medium">
+                    {item.status}
+                  </span>
+                </div>
+                <p className="text-[0.9375rem] leading-[1.55] text-teal-50/82">
+                  {item.detail}
+                </p>
               </div>
-              <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                1. Hospital Entry Trigger
-              </div>
-              <h3 className="text-lg font-bold text-white">/hospital</h3>
-              <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                Enter patient treatment/discharge record or launch 3 one-click
-                presets (Daily Medicine, Post-Discharge No-Phone, Post-Chemo
-                Cancer) to start automation immediately.
+            ))}
+          </div>
+        </Reveal>
+      </section>
+
+      {/* Section 6: Andhra Pradesh Context Band */}
+      <section className="max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 pt-16 lg:pt-24">
+        <Reveal className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div className="lg:col-span-7 rounded-[2rem] overflow-hidden relative min-h-[280px] shadow-[0_24px_54px_-28px_rgba(6,63,70,0.28)]">
+            <Image
+              src="/images/delta-landscape.jpg"
+              alt="Morning mist over green paddy fields in the Godavari delta, Andhra Pradesh"
+              width={1400}
+              height={875}
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          <div className="lg:col-span-5 grid grid-cols-2 gap-4">
+            <div className="fluid-card p-6 flex flex-col justify-between">
+              <p className="text-[clamp(2rem,3vw,2.75rem)] font-semibold leading-none tabular-nums">
+                28
+              </p>
+              <p className="text-[0.9rem] text-[var(--muted)] mt-4">
+                Districts covered in AP&apos;s December 2026 Sanjeevani rollout.
               </p>
             </div>
-            <div className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400 group-hover:translate-x-1 transition">
-              Open Hospital Entry <ArrowRight className="h-4 w-4" />
-            </div>
-          </Link>
-
-          <Link
-            href="/keypad"
-            className="group rounded-2xl border border-slate-800 bg-slate-900/80 hover:border-sky-500/60 p-6 flex flex-col justify-between gap-6 transition"
-          >
-            <div className="space-y-3">
-              <div className="h-11 w-11 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
-                <PhoneCall className="h-6 w-6" />
-              </div>
-              <div className="text-xs font-bold uppercase tracking-wider text-sky-400">
-                2. Elder Feature Phone
-              </div>
-              <h3 className="text-lg font-bold text-white">/keypad</h3>
-              <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                Basic keypad phone simulator that rings on incoming automated
-                Telugu check-in calls, speaks the prompt aloud, and processes 1,
-                2, 3 keypad or spoken Telugu replies.
+            <div className="fluid-card p-6 flex flex-col justify-between">
+              <p className="text-[clamp(2rem,3vw,2.75rem)] font-semibold leading-none tabular-nums">
+                60
+              </p>
+              <p className="text-[0.9rem] text-[var(--muted)] mt-4">
+                State and central portals unified inside CareX.
               </p>
             </div>
-            <div className="inline-flex items-center gap-1.5 text-sm font-bold text-sky-400 group-hover:translate-x-1 transition">
-              Open Keypad Phone <ArrowRight className="h-4 w-4" />
-            </div>
-          </Link>
-
-          <Link
-            href="/central"
-            className="group rounded-2xl border border-slate-800 bg-slate-900/80 hover:border-rose-500/60 p-6 flex flex-col justify-between gap-6 transition"
-          >
-            <div className="space-y-3">
-              <div className="h-11 w-11 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
-                <Database className="h-6 w-6" />
+            <div className="col-span-2 fluid-card p-6 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-[1.1rem] font-semibold">
+                  Interactive judge demonstration
+                </p>
+                <p className="text-[0.875rem] text-[var(--muted)] mt-1">
+                  Test intake, Telugu voice call, caretaker fallback, and
+                  helpline escalation end to end.
+                </p>
               </div>
-              <div className="text-xs font-bold uppercase tracking-wider text-rose-400">
-                3. Central Health Database
-              </div>
-              <h3 className="text-lg font-bold text-white">/central</h3>
-              <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                Live central patient &amp; check-in table, caretaker/ASHA
-                updates feed (with 1-tap OK/ISSUE confirmation), and active
-                104/108 Helpline call forwarding desk.
-              </p>
+              <Link
+                href="/hospital"
+                className="ui-btn ui-btn-primary shrink-0"
+              >
+                Open demo
+              </Link>
             </div>
-            <div className="inline-flex items-center gap-1.5 text-sm font-bold text-rose-400 group-hover:translate-x-1 transition">
-              Open Central Database <ArrowRight className="h-4 w-4" />
-            </div>
-          </Link>
-        </section>
+          </div>
+        </Reveal>
+      </section>
 
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-1.5">
-            <div className="font-bold text-emerald-400 flex items-center gap-1.5">
-              <PhoneCall className="h-4 w-4" /> Automated Voice Tracks
-            </div>
-            <p className="text-slate-400 leading-relaxed">
-              Daily Medicine, Post-Discharge Recovery, and Long-Term Cancer
-              check-ins in simple Telugu with 1 / 2 / 3 keypad or voice input.
-            </p>
-          </div>
-          <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-1.5">
-            <div className="font-bold text-amber-400 flex items-center gap-1.5">
-              <Users className="h-4 w-4" /> No-Mobile Fallback
-            </div>
-            <p className="text-slate-400 leading-relaxed">
-              Patients marked <code className="text-amber-300">NO_PHONE</code>{" "}
-              automatically route alerts to their Caretaker and local ASHA/ANM
-              health worker.
-            </p>
-          </div>
-          <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-1.5">
-            <div className="font-bold text-rose-400 flex items-center gap-1.5">
-              <PhoneForwarded className="h-4 w-4" /> Live Helpline Transfer
-            </div>
-            <p className="text-slate-400 leading-relaxed">
-              Critical symptoms pass a 2-step voice confirmation, then execute{" "}
-              <code className="text-rose-300">&lt;Dial&gt;</code> transfer to
-              104/108 with full diagnosis &amp; medicine context.
-            </p>
-          </div>
-        </section>
-      </main>
+      <SiteFooter />
     </div>
   );
 }

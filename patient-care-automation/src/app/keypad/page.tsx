@@ -2,24 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  BatteryCharging,
-  Mic,
-  Phone,
-  PhoneCall,
-  PhoneOff,
-  Radio,
-  Send,
-  Signal,
-  Volume2,
-} from "lucide-react";
+import { Mic, Phone, PhoneOff, Send, Volume2 } from "lucide-react";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+import { resolveLocalAudioPath } from "@/lib/audio";
 import type { ActiveCallSession, CentralState } from "@/lib/types";
 
 const KEYPAD_BUTTONS = [
-  { digit: "1", sub: "అవును/OK" },
-  { digit: "2", sub: "తర్వాత/Mild" },
-  { digit: "3", sub: "సమస్య/Help" },
+  { digit: "1", sub: "అవును · OK" },
+  { digit: "2", sub: "తర్వాత · Mild" },
+  { digit: "3", sub: "సమస్య · Urgent" },
   { digit: "4", sub: "GHI" },
   { digit: "5", sub: "JKL" },
   { digit: "6", sub: "MNO" },
@@ -38,12 +30,62 @@ const SPOKEN_SAMPLES = [
   "నాకు వాంతులు ఆగడం లేదు (Unstoppable Vomiting)",
 ];
 
+const KEY_FREQS: Record<string, number> = {
+  "1": 697,
+  "2": 735,
+  "3": 770,
+  "4": 805,
+  "5": 840,
+  "6": 875,
+  "7": 910,
+  "8": 941,
+  "9": 980,
+  "*": 640,
+  "0": 620,
+  "#": 1020,
+};
+
+function formatCallStep(step?: ActiveCallSession["step"] | null): string {
+  if (step === "RINGING") return "Incoming call";
+  if (step === "IN_CALL") return "Connected";
+  if (step === "CONFIRM_CRITICAL") return "Confirming urgent alert";
+  if (step === "FORWARDED_TO_HELPLINE") return "Forwarded to 104 / 108";
+  if (step === "COMPLETED") return "Call completed";
+  return "Standing by";
+}
+
+let currentAudioEl: HTMLAudioElement | null = null;
+
+function stopSpeaking(): void {
+  if (currentAudioEl) {
+    currentAudioEl.pause();
+    currentAudioEl.currentTime = 0;
+    currentAudioEl = null;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
 async function speakTelugu(text: string): Promise<void> {
   if (typeof window === "undefined") return;
-  try {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+  stopSpeaking();
+
+  // 1. Prefer pre-generated Gemini Telugu WAV files in /public/audio/ (zero runtime cost)
+  const localPath = resolveLocalAudioPath(text);
+  if (localPath) {
+    const audio = new Audio(localPath);
+    currentAudioEl = audio;
+    try {
+      await audio.play();
+      return;
+    } catch {
+      currentAudioEl = null;
     }
+  }
+
+  // 2. Optional Sarvam TTS API fallback
+  try {
     const res = await fetch("/api/state", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -59,14 +101,20 @@ async function speakTelugu(text: string): Promise<void> {
         const audio = new Audio(
           `data:${data.mimeType || "audio/wav"};base64,${data.audioBase64}`
         );
-        await audio.play();
-        return;
+        currentAudioEl = audio;
+        try {
+          await audio.play();
+          return;
+        } catch {
+          currentAudioEl = null;
+        }
       }
     }
   } catch {
     // Fall back to Web Speech API
   }
 
+  // 3. Browser Web Speech API fallback
   if ("speechSynthesis" in window) {
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = "te-IN";
@@ -108,8 +156,11 @@ export default function KeypadPage() {
   const [spokenText, setSpokenText] = useState("");
   const [listening, setListening] = useState(false);
   const [infoNote, setInfoNote] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const lastSpokenRef = useRef<string>("");
+  const activeCallId = activeCall?.call_id ?? null;
+  const activeCallStep = activeCall?.step ?? null;
 
   const pollState = useCallback(async () => {
     try {
@@ -134,11 +185,17 @@ export default function KeypadPage() {
   }, [pollState]);
 
   useEffect(() => {
-    if (!activeCall || activeCall.step !== "RINGING") return;
+    if (!activeCallId || activeCallStep !== "RINGING") return;
     playBeep(460, 0.35);
     const t = setInterval(() => playBeep(460, 0.35), 2400);
     return () => clearInterval(t);
-  }, [activeCall]);
+  }, [activeCallId, activeCallStep]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeCall) {
@@ -168,16 +225,27 @@ export default function KeypadPage() {
   }, [activeCall]);
 
   async function answerCall() {
-    if (!activeCall) return;
+    if (!activeCall || activeCall.step !== "RINGING") return;
     playBeep(880, 0.12);
     setBusy(true);
+    setErrorMsg(null);
     try {
-      await fetch("/api/state", {
+      const res = await fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "ANSWER_CALL" }),
       });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error || "Could not answer the call.");
+      }
       await pollState();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not answer the call."
+      );
     } finally {
       setBusy(false);
     }
@@ -185,24 +253,37 @@ export default function KeypadPage() {
 
   async function dismissCall() {
     playBeep(400, 0.14);
+    stopSpeaking();
     setBusy(true);
+    setErrorMsg(null);
     try {
-      await fetch("/api/state", {
+      const res = await fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "DISMISS_CALL" }),
       });
-      setInfoNote("Call cleared.");
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error || "Could not end the call.");
+      }
+      lastSpokenRef.current = "";
+      setInfoNote("Call cleared from the handset.");
       await pollState();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not end the call."
+      );
     } finally {
       setBusy(false);
     }
   }
 
   async function pressKey(digit: string) {
-    playBeep(697 + Number(digit || 0) * 35, 0.12);
+    playBeep(KEY_FREQS[digit] ?? 750, 0.12);
     if (!activeCall) {
-      setInfoNote("Trigger a patient check-in from /hospital first.");
+      setInfoNote("Start a patient check-in from Intake first to ring this phone.");
       return;
     }
     if (activeCall.step === "RINGING") {
@@ -213,18 +294,23 @@ export default function KeypadPage() {
       activeCall.step === "COMPLETED" ||
       activeCall.step === "FORWARDED_TO_HELPLINE"
     ) {
-      setInfoNote("Call ended. Press Red End key to reset phone screen.");
+      setInfoNote("Call ended. Press the red end button to clear the screen.");
       return;
     }
     if (!["1", "2", "3"].includes(digit)) {
-      setInfoNote("Press 1 (OK), 2 (Mild/Later), or 3 (Critical Symptom).");
+      setInfoNote("Press 1 for fine, 2 for mild or later, or 3 for urgent symptom.");
+      return;
+    }
+    if (activeCall.step === "CONFIRM_CRITICAL" && digit === "3") {
+      setInfoNote("Press 1 to connect 104 / 108, or 2 to cancel the alert.");
       return;
     }
 
     setBusy(true);
     setInfoNote(null);
+    setErrorMsg(null);
     try {
-      await fetch("/api/handle-key", {
+      const res = await fetch("/api/handle-key", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -232,7 +318,17 @@ export default function KeypadPage() {
           digit,
         }),
       });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error || "Could not process keypad input.");
+      }
       await pollState();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not process keypad input."
+      );
     } finally {
       setBusy(false);
     }
@@ -243,8 +339,9 @@ export default function KeypadPage() {
     if (!reply || !activeCall) return;
     setBusy(true);
     setInfoNote(null);
+    setErrorMsg(null);
     try {
-      await fetch("/api/handle-key", {
+      const res = await fetch("/api/handle-key", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -252,8 +349,18 @@ export default function KeypadPage() {
           spokenText: reply,
         }),
       });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error || "Could not send spoken response.");
+      }
       setSpokenText("");
       await pollState();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not send spoken response."
+      );
     } finally {
       setBusy(false);
     }
@@ -299,7 +406,7 @@ export default function KeypadPage() {
       ).webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      setInfoNote("Browser mic unavailable — use symptom chips or text box.");
+      setInfoNote("Browser microphone unavailable. Select a sample phrase or type below.");
       return;
     }
 
@@ -315,7 +422,12 @@ export default function KeypadPage() {
     };
     rec.onerror = () => setListening(false);
     rec.onend = () => setListening(false);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      setInfoNote("Could not start microphone. Select a sample phrase or type below.");
+    }
   }
 
   const isRinging = activeCall?.step === "RINGING";
@@ -323,305 +435,306 @@ export default function KeypadPage() {
   const isForwarded = activeCall?.step === "FORWARDED_TO_HELPLINE";
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white"
-          >
-            <ArrowLeft className="h-4 w-4" /> Hub
-          </Link>
-          <div className="text-center">
-            <div className="text-sm font-bold text-white">
-              Basic Keypad Phone Simulator (/keypad)
-            </div>
-            <div className="text-[11px] text-sky-400">
-              Receives Live Telugu Voice Check-In Calls (No Internet Needed for
-              Elder)
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/hospital"
-              className="rounded-lg bg-emerald-600/20 border border-emerald-500/40 px-2.5 py-1 text-xs font-semibold text-emerald-300"
-            >
-              /hospital
-            </Link>
-            <Link
-              href="/central"
-              className="rounded-lg bg-rose-600/20 border border-rose-500/40 px-2.5 py-1 text-xs font-semibold text-rose-300"
-            >
-              /central
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-[100svh] clinical-aura text-[var(--ink)] flex flex-col">
+      <SiteHeader active="keypad" />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Authentic Feature Phone Chassis */}
-        <div className="lg:col-span-6 flex justify-center">
-          <div className="w-[330px] rounded-[42px] bg-gradient-to-b from-zinc-800 via-zinc-900 to-zinc-950 p-5 shadow-2xl border-4 border-zinc-700/80 space-y-4">
-            <div className="flex flex-col items-center gap-1">
-              <div className="w-16 h-1.5 rounded-full bg-zinc-700" />
-              <div className="text-[10px] font-bold tracking-[0.25em] text-zinc-400 uppercase">
-                2G FEATURE PHONE
-              </div>
-            </div>
-
+      <main className="flex-1 w-full max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 pt-10 pb-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-start">
+          {/* Left asymmetric column: Tactile 2G handset stage */}
+          <div className="lg:col-span-5 fluid-panel p-8 sm:p-10 flex justify-center">
             <div
-              className={`rounded-2xl border-4 border-zinc-950 p-3 min-h-[240px] flex flex-col justify-between transition-colors ${
-                isForwarded
-                  ? "bg-rose-950 text-rose-50"
-                  : isConfirm
-                    ? "bg-amber-950 text-amber-50"
-                    : isRinging
-                      ? "bg-sky-950 text-sky-50"
-                      : "bg-[#c7d7c0] text-slate-900"
-              }`}
+              data-ui
+              className="w-full max-w-[332px] bg-[#1b2d30] text-[#edf2f0] p-5 rounded-[30px] border-2 border-[#0e1c1f] space-y-4"
             >
-              <div className="flex items-center justify-between text-[10px] font-bold border-b border-current/20 pb-1">
-                <span className="inline-flex items-center gap-1">
-                  <Signal className="h-3 w-3" /> 2G GSM
-                </span>
-                <span>CARE LOOP</span>
-                <span className="inline-flex items-center gap-1">
-                  <BatteryCharging className="h-3.5 w-3.5" /> 94%
-                </span>
+              <div className="flex flex-col items-center gap-1.5">
+                <div className="w-16 h-1.5 rounded-full bg-[#314a4e]" />
+                <div className="text-[0.8125rem] font-semibold tracking-[0.04em] text-[#a7c1c5]">
+                  2G Keypad Handset
+                </div>
               </div>
 
-              {!activeCall ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center py-6 space-y-2">
-                  <div className="text-lg font-black">Standing By</div>
-                  <div className="text-xs opacity-80">
-                    Trigger a patient check-in on /hospital to ring this phone.
-                  </div>
+              <div
+                className={`p-3.5 min-h-[252px] flex flex-col justify-between rounded-[10px] transition-colors duration-200 ${
+                  isForwarded
+                    ? "bg-[#7f1d2d] text-[#fdf2f4]"
+                    : isConfirm
+                      ? "bg-[#78350f] text-[#fffbeb]"
+                      : isRinging
+                        ? "bg-[#06525c] text-[#f7f9f8]"
+                        : "bg-[#d5e2db] text-[#063940]"
+                }`}
+              >
+                <div className="flex items-center justify-between text-[0.8125rem] font-semibold pb-1.5 bg-black/5 -mx-3.5 -mt-3.5 px-3.5 pt-2.5">
+                  <span>2G Signal</span>
+                  <span>94%</span>
                 </div>
-              ) : isRinging ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center py-4 space-y-2">
-                  <div className="h-10 w-10 rounded-full bg-emerald-500 text-white flex items-center justify-center animate-bounce">
-                    <PhoneCall className="h-5 w-5" />
+
+                {!activeCall ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-center py-6 space-y-2">
+                    <div className="text-[1.25rem] font-semibold">
+                      Standing by
+                    </div>
+                    <p className="text-[0.875rem] leading-[1.45] opacity-85 max-w-[22ch]">
+                      Log a patient in Intake to ring this handset.
+                    </p>
                   </div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                    Incoming Automated Call
+                ) : isRinging ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-center py-5 space-y-2">
+                    <div className="text-[0.875rem] opacity-90">
+                      Incoming automated call
+                    </div>
+                    <div className="text-[1.125rem] font-semibold">
+                      ArogyaVani Health Desk (104)
+                    </div>
+                    <div className="text-[0.9rem] opacity-90">
+                      {activeCall.patient_name} · {activeCall.village_area}
+                    </div>
+                    <div className="text-[0.8125rem] font-semibold pt-2">
+                      Press the green call key to answer
+                    </div>
                   </div>
-                  <div className="text-sm font-extrabold text-white">
-                    Hospital Care Check-In (104)
-                  </div>
-                  <div className="text-xs text-sky-200">
-                    {activeCall.patient_name} ({activeCall.village_area})
-                  </div>
-                  <div className="text-[11px] font-semibold text-emerald-300">
-                    Press Green Button to Answer
-                  </div>
-                </div>
-              ) : (
-                <div className="flex-1 flex flex-col justify-between py-2 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-black/20">
-                      {activeCall.step}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void speakTelugu(
-                          activeCall.step === "CONFIRM_CRITICAL"
-                            ? activeCall.confirm_prompt ||
-                                activeCall.telugu_prompt
-                            : activeCall.last_response_telugu ||
-                                activeCall.telugu_prompt
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded bg-black/20 px-2 py-0.5 text-[10px] font-bold cursor-pointer"
+                ) : (
+                  <div className="flex-1 flex flex-col justify-between py-2.5 gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.8125rem] font-semibold">
+                        {formatCallStep(activeCall.step)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void speakTelugu(
+                            activeCall.step === "CONFIRM_CRITICAL"
+                              ? activeCall.confirm_prompt ||
+                                  activeCall.telugu_prompt
+                              : activeCall.last_response_telugu ||
+                                  activeCall.telugu_prompt
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[0.8125rem] font-semibold bg-black/15 cursor-pointer"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Hear
+                      </button>
+                    </div>
+
+                    <p
+                      className="text-[0.9375rem] font-medium leading-[1.55] max-h-[132px] overflow-y-auto pr-1"
+                      lang="te"
                     >
-                      <Volume2 className="h-3 w-3" /> Hear
-                    </button>
-                  </div>
+                      {activeCall.step === "CONFIRM_CRITICAL"
+                        ? activeCall.confirm_prompt
+                        : activeCall.last_response_telugu ||
+                          activeCall.telugu_prompt}
+                    </p>
 
-                  <div className="text-xs font-semibold leading-relaxed max-h-[125px] overflow-y-auto pr-1">
-                    {activeCall.step === "CONFIRM_CRITICAL"
-                      ? activeCall.confirm_prompt
-                      : activeCall.last_response_telugu ||
-                        activeCall.telugu_prompt}
+                    <div className="text-[0.8125rem] font-semibold pt-2 flex justify-between gap-2">
+                      {activeCall.step === "CONFIRM_CRITICAL" ? (
+                        <>
+                          <span>1 Connect 104</span>
+                          <span>2 Cancel</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>1 Fine</span>
+                          <span>2 Mild</span>
+                          <span>3 Urgent</span>
+                        </>
+                      )}
+                    </div>
                   </div>
+                )}
 
-                  <div className="text-[10px] font-bold border-t border-current/20 pt-1 flex justify-between">
-                    {activeCall.step === "CONFIRM_CRITICAL" ? (
-                      <>
-                        <span>[1] Connect 104/108</span>
-                        <span>[2] Cancel</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>[1] Fine</span>
-                        <span>[2] Mild/Later</span>
-                        <span>[3] Serious</span>
-                      </>
-                    )}
-                  </div>
+                <div className="flex items-center justify-between text-[0.8125rem] pt-1.5 pb-0.5 opacity-85">
+                  <span>{isRinging ? "Answer" : "Call"}</span>
+                  <span>End</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5 items-center">
+                <button
+                  type="button"
+                  onClick={() => void answerCall()}
+                  disabled={busy || !isRinging}
+                  aria-label="Answer Call"
+                  className="h-11 rounded-[8px] bg-[#166534] hover:bg-[#15803d] text-white flex items-center justify-center cursor-pointer disabled:opacity-40 transition-colors duration-150"
+                >
+                  <Phone className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <div className="h-11 rounded-[8px] bg-[#2a4044] text-[#d5e2db] flex items-center justify-center text-[0.875rem] font-semibold">
+                  OK
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void dismissCall()}
+                  disabled={busy}
+                  aria-label="End Call"
+                  className="h-11 rounded-[8px] bg-[#8f1d2c] hover:bg-[#a62234] text-white flex items-center justify-center cursor-pointer disabled:opacity-40 transition-colors duration-150"
+                >
+                  <PhoneOff className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {KEYPAD_BUTTONS.map((k) => (
+                  <button
+                    key={k.digit}
+                    type="button"
+                    onClick={() => void pressKey(k.digit)}
+                    disabled={busy}
+                    className="rounded-[8px] py-2.5 px-1 flex flex-col items-center justify-center bg-[#263a3e] hover:bg-[#334d52] active:scale-[0.96] text-[#f4f7f6] transition-transform duration-150 cursor-pointer disabled:opacity-50"
+                  >
+                    <span className="text-[1.0625rem] font-semibold leading-none tabular-nums">
+                      {k.digit}
+                    </span>
+                    <span className="text-[0.7rem] text-[#bdd1d4] mt-1 leading-tight">
+                      {k.sub}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Right asymmetric column: Explanation, key guide, and spoken Telugu input */}
+          <div className="lg:col-span-7 space-y-10">
+            <div className="space-y-3 max-w-[54ch]">
+              <h1 className="text-[clamp(2.1rem,3.6vw,3.15rem)] leading-[1.05] tracking-[-0.03em] font-semibold">
+                Elder voice line
+              </h1>
+              <p className="text-[1.0625rem] leading-[1.55] text-[var(--muted)]">
+                Current call state:{" "}
+                <span className="text-[var(--ink)] font-semibold">
+                  {formatCallStep(activeCall?.step)}
+                </span>
+                . Patients answer on any regular keypad phone without internet,
+                typing, or installing an app.
+              </p>
+              {!activeCall && (
+                <div className="pt-1">
+                  <Link href="/hospital" className="ui-btn ui-btn-primary">
+                    Open patient intake
+                  </Link>
                 </div>
               )}
-
-              <div className="flex items-center justify-between text-[10px] font-bold border-t border-current/20 pt-1">
-                <span>{isRinging ? "Answer" : "Options"}</span>
-                <span>Speaker</span>
-                <span>End</span>
-              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 items-center">
-              <button
-                type="button"
-                onClick={() => void answerCall()}
-                disabled={busy || !activeCall}
-                className={`h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center cursor-pointer disabled:opacity-40 ${
-                  isRinging ? "animate-pulse ring-2 ring-emerald-300" : ""
-                }`}
-                aria-label="Answer Call"
+            {errorMsg && (
+              <div
+                role="alert"
+                className="rounded-2xl bg-[var(--crit-bg)] text-[var(--crit-ink)] px-5 py-3.5 text-[0.9375rem] font-semibold"
               >
-                <Phone className="h-5 w-5" />
-              </button>
-              <div className="h-12 rounded-2xl bg-zinc-700/80 border border-zinc-600 flex items-center justify-center text-[11px] font-bold text-zinc-200">
-                OK
+                {errorMsg}
               </div>
-              <button
-                type="button"
-                onClick={() => void dismissCall()}
-                disabled={busy}
-                className="h-11 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center cursor-pointer disabled:opacity-40"
-                aria-label="End Call"
-              >
-                <PhoneOff className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5">
-              {KEYPAD_BUTTONS.map((k) => (
-                <button
-                  key={k.digit}
-                  type="button"
-                  onClick={() => void pressKey(k.digit)}
-                  disabled={busy}
-                  className="rounded-xl py-2 px-1 flex flex-col items-center justify-center border bg-zinc-800 border-zinc-700 text-zinc-100 hover:bg-zinc-700 active:scale-95 transition cursor-pointer disabled:opacity-50"
-                >
-                  <span className="text-base font-extrabold leading-none">
-                    {k.digit}
-                  </span>
-                  <span className="text-[9px] text-zinc-300 mt-1">
-                    {k.sub}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Spoken Telugu Symptom Simulator & Key Guide */}
-        <div className="lg:col-span-6 space-y-5">
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <Radio className="h-4 w-4 text-sky-400" />
-                Voice &amp; Keypad Response Guide
-              </h2>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-                {activeCall ? activeCall.step : "IDLE"}
-              </span>
-            </div>
+            )}
 
             {infoNote && (
-              <div className="rounded-xl border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+              <div className="rounded-2xl bg-white/80 border border-[var(--hairline)] text-[var(--ink)] px-5 py-3.5 text-[0.9375rem]">
                 {infoNote}
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                <div className="font-bold text-emerald-300">Key 1 • NORMAL</div>
-                <p className="text-slate-300 mt-1">
-                  Logs medicine taken / fine recovery &amp; sends green
-                  Caretaker update.
-                </p>
-              </div>
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-                <div className="font-bold text-amber-300">
-                  Key 2 • MILD_ISSUE
+            <section className="space-y-4">
+              <h2 className="text-[1.35rem] font-semibold tracking-[-0.015em]">
+                How patients respond
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-[0.9375rem] leading-[1.5]">
+                <div className="rounded-2xl bg-[var(--ok-bg)] text-[var(--ok-ink)] p-5 space-y-1.5">
+                  <div className="font-semibold">Key 1 · Stable</div>
+                  <p>
+                    Confirms doses taken or fine recovery and sends a reassurance
+                    update to the caretaker.
+                  </p>
                 </div>
-                <p className="text-slate-300 mt-1">
-                  Logs missed dose / mild side effect &amp; alerts Caretaker to
-                  assist.
-                </p>
-              </div>
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
-                <div className="font-bold text-rose-300">
-                  Key 3 • CRITICAL
+                <div className="rounded-2xl bg-[var(--warn-bg)] text-[var(--warn-ink)] p-5 space-y-1.5">
+                  <div className="font-semibold">Key 2 · Follow-up</div>
+                  <p>
+                    Logs a missed dose or mild discomfort and notifies the
+                    family caretaker to check in.
+                  </p>
                 </div>
-                <p className="text-slate-300 mt-1">
-                  Runs 2-step confirmation (press 1 again), then transfers live
-                  call to 104/108!
+                <div className="rounded-2xl bg-[var(--crit-bg)] text-[var(--crit-ink)] p-5 space-y-1.5">
+                  <div className="font-semibold">Key 3 · Urgent</div>
+                  <p>
+                    Asks a second confirmation (press 1 again, or 2 to cancel)
+                    before transferring live to 104 / 108.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section className="fluid-panel p-6 sm:p-8 space-y-5">
+              <div className="space-y-1">
+                <h2 className="text-[1.35rem] font-semibold tracking-[-0.015em]">
+                  Speak or type a Telugu symptom reply
+                </h2>
+                <p className="text-[0.9375rem] text-[var(--muted)]">
+                  During an active call, replies pass through negation-aware
+                  rules and Gemini triage to separate routine answers from
+                  emergencies.
                 </p>
               </div>
-            </div>
-          </section>
 
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
-            <div>
-              <h3 className="text-sm font-bold text-white">
-                Simulate Spoken Telugu Symptom (Gemini Triage)
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Speak or send a Telugu/English symptom reply during an active
-                call to trigger Gemini `NORMAL | MILD_ISSUE | CRITICAL` triage.
-              </p>
-            </div>
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={startMic}
-                disabled={busy || !activeCall}
-                className={`rounded-xl px-3.5 py-2 border text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 ${
-                  listening
-                    ? "bg-rose-600 border-rose-500 text-white animate-pulse"
-                    : "bg-slate-800 border-slate-700 text-slate-200"
-                }`}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submitSpokenReply();
+                }}
+                className="flex flex-col sm:flex-row gap-2.5"
               >
-                <Mic className="h-4 w-4" />
-                {listening ? "Listening" : "Speak"}
-              </button>
-              <input
-                value={spokenText}
-                onChange={(e) => setSpokenText(e.target.value)}
-                disabled={!activeCall}
-                placeholder="Type spoken Telugu/English reply..."
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white disabled:opacity-40"
-              />
-              <button
-                type="button"
-                onClick={() => void submitSpokenReply()}
-                disabled={busy || !activeCall || !spokenText.trim()}
-                className="rounded-xl bg-sky-600 hover:bg-sky-500 px-3.5 py-2 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              >
-                <Send className="h-3.5 w-3.5" /> Send
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {SPOKEN_SAMPLES.map((s) => (
                 <button
-                  key={s}
                   type="button"
-                  onClick={() => void submitSpokenReply(s)}
+                  onClick={startMic}
                   disabled={busy || !activeCall}
-                  className="rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200 cursor-pointer disabled:opacity-40"
+                  className={`ui-btn shrink-0 ${
+                    listening ? "bg-[var(--crit-solid)] text-white" : "ui-btn-subtle"
+                  }`}
                 >
-                  {s}
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                  {listening ? "Listening" : "Speak"}
                 </button>
-              ))}
-            </div>
-          </section>
+                <input
+                  value={spokenText}
+                  onChange={(e) => setSpokenText(e.target.value)}
+                  disabled={!activeCall}
+                  maxLength={500}
+                  aria-label="Spoken Telugu or English reply"
+                  placeholder="Enter a spoken Telugu or English reply"
+                  className="ui-field flex-1"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !activeCall || !spokenText.trim()}
+                  className="ui-btn ui-btn-primary shrink-0"
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  Send
+                </button>
+              </form>
+
+              <div className="space-y-2">
+                <p className="text-[0.875rem] text-[var(--muted)]">
+                  Sample critical phrases to test escalation:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {SPOKEN_SAMPLES.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => void submitSpokenReply(s)}
+                      disabled={busy || !activeCall}
+                      className="rounded-full bg-[var(--surface-tint)] hover:bg-[var(--crit-bg)] hover:text-[var(--crit-ink)] text-[var(--ink)] px-4 py-2 text-[0.875rem] font-medium transition-colors duration-150 cursor-pointer disabled:opacity-45"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

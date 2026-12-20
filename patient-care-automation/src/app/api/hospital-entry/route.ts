@@ -8,26 +8,27 @@ import type { ConditionTrack, PatientRecord, PhoneStatus } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 const HospitalEntrySchema = z.object({
-  presetId: z.string().optional(),
-  patient_name: z.string().min(1).optional(),
+  presetId: z.string().trim().max(80).optional(),
+  patient_name: z.string().trim().min(1).max(120).optional(),
   age: z.coerce.number().int().min(1).max(120).optional(),
-  village_area: z.string().min(1).optional(),
+  village_area: z.string().trim().min(1).max(120).optional(),
   condition_track: z
     .enum(["DAILY_MEDICINE", "POST_DISCHARGE", "LONG_TERM_CANCER"])
     .optional(),
-  diagnosis: z.string().min(1).optional(),
+  diagnosis: z.string().trim().min(1).max(300).optional(),
   medicines: z
     .array(
       z.object({
-        name: z.string().min(1),
-        timing: z.string().min(1),
+        name: z.string().trim().min(1).max(120),
+        timing: z.string().trim().min(1).max(120),
       })
     )
+    .max(30)
     .optional(),
   phone_status: z.enum(["HAS_PHONE", "NO_PHONE"]).optional(),
-  patient_phone: z.string().optional(),
-  caretaker_phone: z.string().optional(),
-  health_worker_phone: z.string().optional(),
+  patient_phone: z.string().trim().max(40).optional(),
+  caretaker_phone: z.string().trim().max(40).optional(),
+  health_worker_phone: z.string().trim().max(40).optional(),
 });
 
 interface PresetTemplate {
@@ -95,7 +96,15 @@ const HOSPITAL_PRESETS: Record<string, PresetTemplate> = {
 
 export async function POST(req: NextRequest) {
   try {
-    const raw = await req.json();
+    let raw: unknown;
+    try {
+      raw = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body" },
+        { status: 400 }
+      );
+    }
     const parsed = HospitalEntrySchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(

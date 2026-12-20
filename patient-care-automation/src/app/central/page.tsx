@@ -2,21 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Activity,
-  AlertOctagon,
-  ArrowLeft,
-  CheckCircle2,
-  Database,
-  MessageSquare,
-  PhoneCall,
-  PhoneForwarded,
-  Radio,
-  RotateCcw,
-  Siren,
-  Users,
-} from "lucide-react";
-import type { CentralState } from "@/lib/types";
+import { PhoneCall } from "lucide-react";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+import type { CentralState, PatientRecord } from "@/lib/types";
 
 function playAlertChime() {
   if (typeof window === "undefined") return;
@@ -31,7 +20,7 @@ function playAlertChime() {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.frequency.value = f;
-      gain.gain.setValueAtTime(0.1, ctx.currentTime + idx * 0.15);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + idx * 0.15);
       gain.gain.exponentialRampToValueAtTime(
         0.001,
         ctx.currentTime + idx * 0.15 + 0.13
@@ -43,14 +32,38 @@ function playAlertChime() {
     });
     setTimeout(() => ctx.close().catch(() => {}), 700);
   } catch {
-    // Ignore audio restriction
+    // Ignore audio restrictions
   }
+}
+
+function formatPatientStatus(status: PatientRecord["status"]): string {
+  if (status === "HELPLINE_FORWARDED") return "Helpline transfer";
+  if (status === "NO_PHONE_ROUTED") return "Caretaker routed";
+  if (status === "MILD_ISSUE") return "Follow-up needed";
+  if (status === "NORMAL") return "Stable";
+  return "Scheduled";
+}
+
+function formatTrack(track: PatientRecord["condition_track"]): string {
+  if (track === "LONG_TERM_CANCER") return "Post-chemo";
+  if (track === "POST_DISCHARGE") return "Post-discharge";
+  return "Daily medicine";
+}
+
+function formatEventType(type: string): string {
+  if (type === "CHECKIN_TRIGGERED") return "Call placed";
+  if (type === "NORMAL") return "Stable response";
+  if (type === "MILD_ISSUE") return "Follow-up requested";
+  if (type === "NO_PHONE_ROUTED") return "Routed to caretaker";
+  if (type === "HELPLINE_FORWARDED") return "Transferred to helpline";
+  if (type === "FALSE_ALARM_CANCELLED") return "Alert cancelled";
+  return type;
 }
 
 export default function CentralDatabasePage() {
   const [state, setState] = useState<CentralState | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [resetting, setResetting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const seenTransfersRef = useRef<Set<string>>(new Set());
 
@@ -62,7 +75,8 @@ export default function CentralDatabasePage() {
       setState(data);
 
       const newActive = data.helplineTransfers.filter(
-        (t) => t.status === "ACTIVE_TRANSFER" && !seenTransfersRef.current.has(t.id)
+        (t) =>
+          t.status === "ACTIVE_TRANSFER" && !seenTransfersRef.current.has(t.id)
       );
       if (newActive.length > 0) {
         newActive.forEach((t) => seenTransfersRef.current.add(t.id));
@@ -86,13 +100,24 @@ export default function CentralDatabasePage() {
 
   async function retriggerCheckin(patientId: string) {
     setBusyId(patientId);
+    setErrorMsg(null);
     try {
-      await fetch("/api/trigger-checkin", {
+      const res = await fetch("/api/trigger-checkin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ patientId }),
       });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error || "Could not place follow-up call.");
+      }
       await fetchState();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not place follow-up call."
+      );
     } finally {
       setBusyId(null);
     }
@@ -100,8 +125,9 @@ export default function CentralDatabasePage() {
 
   async function resolveNoPhone(alertId: string, outcome: "OK" | "ISSUE") {
     setBusyId(alertId);
+    setErrorMsg(null);
     try {
-      await fetch("/api/state", {
+      const res = await fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -110,7 +136,19 @@ export default function CentralDatabasePage() {
           outcome,
         }),
       });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error || "Could not update caretaker handoff.");
+      }
       await fetchState();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Could not update caretaker handoff."
+      );
     } finally {
       setBusyId(null);
     }
@@ -118,8 +156,9 @@ export default function CentralDatabasePage() {
 
   async function markConnected(transferId: string) {
     setBusyId(transferId);
+    setErrorMsg(null);
     try {
-      await fetch("/api/state", {
+      const res = await fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -127,416 +166,458 @@ export default function CentralDatabasePage() {
           transferId,
         }),
       });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error || "Could not update helpline transfer.");
+      }
       await fetchState();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Could not update helpline transfer."
+      );
     } finally {
       setBusyId(null);
     }
   }
 
-  async function resetDemo() {
-    setResetting(true);
-    try {
-      await fetch("/api/state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "RESET_DEMO" }),
-      });
-      seenTransfersRef.current.clear();
-      await fetchState();
-    } finally {
-      setResetting(false);
-    }
-  }
-
-  const activeTransfers =
-    state?.helplineTransfers.filter((t) => t.status === "ACTIVE_TRANSFER") ??
-    [];
+  const patients = state?.patients ?? [];
+  const checkInLogs = state?.checkInLogs ?? [];
+  const caretakerAlerts = state?.caretakerAlerts ?? [];
+  const helplineTransfers = state?.helplineTransfers ?? [];
+  const activeTransfers = helplineTransfers.filter(
+    (t) => t.status === "ACTIVE_TRANSFER"
+  );
+  const pendingHandoffs = caretakerAlerts.filter(
+    (a) => a.action_required && a.resolved_status === "PENDING"
+  ).length;
   const hasActiveTransfer = activeTransfers.length > 0;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Hub
-            </Link>
-            <div className="flex items-center gap-2">
-              <Activity className="h-5 w-5 text-emerald-400" />
-              <div>
-                <h1 className="text-sm sm:text-base font-bold text-white">
-                  Central Health Database &amp; Live Monitor (/central)
-                </h1>
-                <p className="text-[11px] text-slate-400">
-                  Real-Time Patient Records, Caretaker Alerts &amp; 104/108
-                  Helpline Forwarding
-                </p>
-              </div>
-            </div>
-          </div>
+    <div className="min-h-[100svh] clinical-aura text-[var(--ink)] flex flex-col">
+      <SiteHeader active="central" />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-              <Radio className="h-3 w-3 animate-pulse" />
-              1.5s LIVE SYNC
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300">
-              <Database className="h-3 w-3 text-sky-400" />
-              {state?.storageMode === "FIRESTORE"
-                ? "Firebase Firestore"
-                : "In-Memory / JSON Store"}
-            </span>
-            <Link
-              href="/hospital"
-              className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white"
-            >
-              + Hospital Entry
+      <main className="flex-1 w-full max-w-[1380px] mx-auto px-6 sm:px-10 lg:px-12 pt-10 pb-16 space-y-10">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-[54ch]">
+            <h1 className="text-[clamp(2.2rem,4vw,3.5rem)] leading-[1.02] tracking-[-0.03em] font-semibold">
+              Care operations desk
+            </h1>
+            <p className="text-[1.0625rem] leading-[1.55] text-[var(--muted)]">
+              Live patient roster, caretaker and ASHA follow-up confirmations,
+              and active 104 / 108 helpline transfers.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 shrink-0">
+            <Link href="/hospital" className="ui-btn ui-btn-primary">
+              Add patient record
             </Link>
             <Link
               href="/keypad"
-              className="rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-bold text-white"
+              className="nav-link text-[0.9375rem] font-semibold"
+              style={{ textDecorationColor: "currentColor" }}
             >
-              Keypad Phone
+              Open voice line
             </Link>
-            <button
-              type="button"
-              onClick={() => void resetDemo()}
-              disabled={resetting}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </button>
           </div>
         </div>
-      </header>
 
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* 1. Central Patient & Check-In Table */}
-        <section className="xl:col-span-5 rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden flex flex-col">
-          <div className="px-4 py-3.5 border-b border-slate-800 bg-slate-900 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-sky-400" />
-              <div>
-                <h2 className="text-sm font-bold text-white">
-                  1. Central Patient &amp; Check-In Table
-                </h2>
-                <p className="text-[11px] text-slate-400">
-                  Enrolled Patients, Schedules, No-Phone Handoffs &amp; Logs
-                </p>
-              </div>
-            </div>
-            <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-bold text-slate-200">
-              {state?.patients.length ?? 0} Patients
-            </span>
-          </div>
-
-          <div className="p-4 space-y-4 max-h-[760px] overflow-y-auto">
-            {(state?.patients.length ?? 0) === 0 ? (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
-                No patients enrolled yet. Open{" "}
-                <Link href="/hospital" className="text-emerald-400 underline">
-                  /hospital
-                </Link>{" "}
-                and click a 1-Click Preset to start automation.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {state?.patients.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-bold text-white">
-                          {p.patient_name} ({p.age}y)
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          {p.village_area} • {p.condition_track} •{" "}
-                          <span className="font-mono">{p.phone_status}</span>
-                        </div>
-                      </div>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          p.status === "HELPLINE_FORWARDED"
-                            ? "bg-rose-600 text-white"
-                            : p.status === "MILD_ISSUE"
-                              ? "bg-amber-500 text-slate-950"
-                              : p.status === "NORMAL"
-                                ? "bg-emerald-500 text-slate-950"
-                                : p.status === "NO_PHONE_ROUTED"
-                                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                                  : "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-                        }`}
-                      >
-                        {p.status}
-                      </span>
-                    </div>
-
-                    <div className="text-xs text-slate-300">{p.diagnosis}</div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <span className="text-[11px] text-slate-400">
-                        Check-In Days: {p.checkin_schedule_days.join(", ")}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void retriggerCheckin(p.id)}
-                        disabled={busyId === p.id}
-                        className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1 text-[11px] font-bold text-sky-300 cursor-pointer disabled:opacity-50"
-                      >
-                        <PhoneCall className="h-3 w-3" />
-                        Trigger Check-In
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {(state?.checkInLogs.length ?? 0) > 0 && (
-              <div className="space-y-2 pt-2 border-t border-slate-800">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Recent Check-In Event Log
-                </div>
-                {state?.checkInLogs.slice(0, 10).map((log) => (
-                  <div
-                    key={log.id}
-                    className="rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2 text-xs space-y-0.5"
-                  >
-                    <div className="flex items-center justify-between text-[10px]">
-                      <span className="font-bold text-sky-300">
-                        {log.event_type}
-                      </span>
-                      <span className="font-mono text-slate-500">
-                        {new Date(log.timestamp).toLocaleTimeString()}
-                      </span>
-                    </div>
-                    <div className="text-slate-200">
-                      <strong>{log.patient_name}:</strong> {log.summary}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* 2. Caretaker Updates & No-Phone Handoff Feed */}
-        <section className="xl:col-span-4 rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden flex flex-col">
-          <div className="px-4 py-3.5 border-b border-slate-800 bg-slate-900 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-emerald-400" />
-              <div>
-                <h2 className="text-sm font-bold text-white">
-                  2. Caretaker &amp; Health Worker Updates
-                </h2>
-                <p className="text-[11px] text-slate-400">
-                  Automated SMS/WhatsApp Updates &amp; No-Mobile Handoffs
-                </p>
-              </div>
-            </div>
-            <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-200">
-              {state?.caretakerAlerts.length ?? 0}
-            </span>
-          </div>
-
-          <div className="p-4 space-y-3 max-h-[760px] overflow-y-auto">
-            {(state?.caretakerAlerts.length ?? 0) === 0 ? (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
-                Caretaker &amp; ASHA updates appear here automatically after any
-                voice check-in or NO_PHONE hospital trigger.
-              </div>
-            ) : (
-              state?.caretakerAlerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  className={`rounded-xl border p-3.5 space-y-2 ${
-                    alert.severity === "RED"
-                      ? "border-rose-500/60 bg-rose-950/35"
-                      : alert.severity === "GREEN"
-                        ? "border-emerald-500/40 bg-emerald-950/25"
-                        : alert.severity === "YELLOW"
-                          ? "border-amber-500/40 bg-amber-950/25"
-                          : "border-sky-500/40 bg-sky-950/20"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-black/30 text-slate-200">
-                      {alert.recipient_role} ({alert.recipient_phone})
-                    </span>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      {alert.channel}
-                    </span>
-                  </div>
-
-                  <div className="text-xs font-bold text-white">
-                    {alert.title}
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    {alert.message}
-                  </p>
-                  {alert.telugu_message && (
-                    <div className="rounded-lg bg-black/25 border border-white/10 p-2 text-xs text-slate-100">
-                      {alert.telugu_message}
-                    </div>
-                  )}
-
-                  {alert.action_required &&
-                    alert.resolved_status === "PENDING" && (
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => void resolveNoPhone(alert.id, "OK")}
-                          disabled={busyId === alert.id}
-                          className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
-                        >
-                          1-Tap Confirm OK
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void resolveNoPhone(alert.id, "ISSUE")}
-                          disabled={busyId === alert.id}
-                          className="rounded-lg bg-amber-600 hover:bg-amber-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
-                        >
-                          Report ISSUE
-                        </button>
-                      </div>
-                    )}
-
-                  {alert.resolved_status &&
-                    alert.resolved_status !== "PENDING" && (
-                      <div className="text-[11px] font-bold text-emerald-300">
-                        Verified Outcome: {alert.resolved_status}
-                      </div>
-                    )}
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        {/* 3. Helpline Escalation Panel */}
-        <section
-          className={`xl:col-span-3 rounded-2xl border overflow-hidden flex flex-col transition-all ${
-            hasActiveTransfer
-              ? "border-rose-500 bg-rose-950/60 animate-emergency-ring"
-              : "border-slate-800 bg-slate-900/80"
-          }`}
-        >
+        {errorMsg && (
           <div
-            className={`px-4 py-3.5 border-b flex items-center justify-between ${
+            role="alert"
+            className="rounded-2xl bg-[var(--crit-bg)] text-[var(--crit-ink)] px-5 py-3.5 text-[0.9375rem] font-semibold flex items-center justify-between gap-4"
+          >
+            <span>{errorMsg}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMsg(null)}
+              className="underline underline-offset-4 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Asymmetric Summary Strip */}
+        <section
+          aria-label="Live operational summary"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-4"
+        >
+          <div className="fluid-card p-5 sm:p-6">
+            <p className="text-[clamp(2rem,3vw,2.6rem)] font-semibold leading-none tabular-nums">
+              {patients.length}
+            </p>
+            <p className="text-[0.875rem] text-[var(--muted)] mt-2.5">
+              {patients.length === 1 ? "Enrolled patient" : "Enrolled patients"}
+            </p>
+          </div>
+          <div className="fluid-card p-5 sm:p-6">
+            <p className="text-[clamp(2rem,3vw,2.6rem)] font-semibold leading-none tabular-nums">
+              {pendingHandoffs}
+            </p>
+            <p className="text-[0.875rem] text-[var(--muted)] mt-2.5">
+              Pending caretaker handoffs
+            </p>
+          </div>
+          <div
+            className={`rounded-3xl p-5 sm:p-6 ${
               hasActiveTransfer
-                ? "border-rose-500/60 bg-rose-900/80"
-                : "border-slate-800 bg-slate-900"
+                ? "bg-[var(--crit-solid)] text-[var(--crit-solid-ink)]"
+                : "fluid-card text-[var(--ink)]"
             }`}
           >
-            <div className="flex items-center gap-2">
-              <Siren
-                className={`h-5 w-5 ${
-                  hasActiveTransfer
-                    ? "text-rose-200 animate-bounce"
-                    : "text-rose-400"
-                }`}
-              />
-              <div>
-                <h2 className="text-sm font-bold text-white">
-                  3. Helpline Escalation Desk
-                </h2>
-                <p className="text-[11px] text-slate-300">
-                  Live &lt;Dial&gt; Transfers (104 / 108)
-                </p>
-              </div>
-            </div>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                hasActiveTransfer
-                  ? "bg-white text-rose-700 animate-pulse"
-                  : "bg-emerald-500/20 text-emerald-300"
+            <p className="text-[clamp(2rem,3vw,2.6rem)] font-semibold leading-none tabular-nums">
+              {activeTransfers.length}
+            </p>
+            <p
+              className={`text-[0.875rem] mt-2.5 ${
+                hasActiveTransfer ? "opacity-90" : "text-[var(--muted)]"
               }`}
             >
-              {hasActiveTransfer
-                ? `${activeTransfers.length} ACTIVE`
-                : "STANDBY"}
-            </span>
+              Active helpline transfers
+            </p>
           </div>
-
-          <div className="p-4 space-y-3 max-h-[760px] overflow-y-auto">
-            {(state?.helplineTransfers.length ?? 0) === 0 ? (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-5 text-center space-y-2">
-                <PhoneForwarded className="h-7 w-7 mx-auto text-emerald-400" />
-                <div className="text-xs font-bold text-white">
-                  Helpline Standing By
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  When a patient presses <strong>3 → 1</strong> or speaks a
-                  critical symptom on{" "}
-                  <code className="text-sky-300">/keypad</code>, the live call
-                  transfers here with diagnosis &amp; medicines.
-                </p>
-              </div>
-            ) : (
-              state?.helplineTransfers.map((tr) => {
-                const active = tr.status === "ACTIVE_TRANSFER";
-                return (
-                  <div
-                    key={tr.id}
-                    className={`rounded-xl border-2 p-3.5 space-y-2.5 ${
-                      active
-                        ? "border-rose-400 bg-rose-900/70"
-                        : "border-emerald-500/40 bg-slate-950/70"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded bg-rose-500 px-2 py-0.5 text-[10px] font-black text-white">
-                        <AlertOctagon className="h-3.5 w-3.5" />
-                        {tr.helpline_number}
-                      </span>
-                      <span className="text-[10px] font-mono text-rose-100">
-                        {tr.transfer_mode}
-                      </span>
-                    </div>
-
-                    <div className="text-xs space-y-1 text-white">
-                      <div className="font-bold">
-                        {tr.patient_name} ({tr.age}y, {tr.village_area})
-                      </div>
-                      <div className="text-rose-200">
-                        <strong>Symptom:</strong> {tr.reported_symptom}
-                      </div>
-                      <div className="text-slate-200">
-                        <strong>Diagnosis:</strong> {tr.diagnosis}
-                      </div>
-                      <div className="text-slate-300">
-                        <strong>Medicines:</strong>{" "}
-                        {tr.medicines.map((m) => m.name).join(", ")}
-                      </div>
-                    </div>
-
-                    {active ? (
-                      <button
-                        type="button"
-                        onClick={() => void markConnected(tr.id)}
-                        disabled={busyId === tr.id}
-                        className="w-full rounded-xl bg-white hover:bg-emerald-50 text-rose-900 font-extrabold py-2 px-3 text-xs cursor-pointer disabled:opacity-50"
-                      >
-                        Mark Helpline Connected
-                      </button>
-                    ) : (
-                      <div className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400">
-                        <CheckCircle2 className="h-4 w-4" /> Helpline Connected
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
+          <div className="fluid-card p-5 sm:p-6">
+            <p className="text-[clamp(2rem,3vw,2.6rem)] font-semibold leading-none tabular-nums">
+              {checkInLogs.length}
+            </p>
+            <p className="text-[0.875rem] text-[var(--muted)] mt-2.5">
+              Check-in events logged
+            </p>
           </div>
         </section>
+
+        {/* Main Asymmetric Operations Grid */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-10 items-start">
+          {/* Left 8 columns: Enrolled Patients Table + Event Log + Caretaker Feed */}
+          <div className="xl:col-span-8 space-y-12">
+            <section className="space-y-4">
+              <h2 className="text-[1.4rem] font-semibold tracking-[-0.015em]">
+                Enrolled patients
+              </h2>
+
+              {patients.length === 0 ? (
+                <div className="fluid-card p-8 space-y-3">
+                  <p className="text-[1rem] text-[var(--muted)]">
+                    No patients are enrolled yet. Log a discharge or load a
+                    sample intake record to start automated calls.
+                  </p>
+                  <Link href="/hospital" className="ui-btn ui-btn-primary">
+                    Open patient intake
+                  </Link>
+                </div>
+              ) : (
+                <div className="overflow-x-auto fluid-card">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[var(--surface-tint)] text-[0.875rem] font-semibold">
+                        <th className="py-3.5 px-5">Patient</th>
+                        <th className="py-3.5 px-5">Track</th>
+                        <th className="py-3.5 px-5">Status</th>
+                        <th className="py-3.5 px-5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-[0.9375rem]">
+                      {patients.map((p) => (
+                        <tr
+                          key={p.id}
+                          className="even:bg-[var(--surface-tint)]/70 align-top"
+                        >
+                          <td className="py-4 px-5 min-w-[200px]">
+                            <div className="font-semibold">
+                              {p.patient_name}, {p.age}
+                            </div>
+                            <div className="text-[0.8125rem] text-[var(--muted)] mt-0.5">
+                              {p.village_area} · {p.diagnosis}
+                            </div>
+                          </td>
+                          <td className="py-4 px-5 whitespace-nowrap">
+                            <div>{formatTrack(p.condition_track)}</div>
+                            <div className="text-[0.8125rem] text-[var(--muted)] tabular-nums mt-0.5">
+                              Days {p.checkin_schedule_days.join(", ")}
+                            </div>
+                          </td>
+                          <td className="py-4 px-5 whitespace-nowrap font-semibold">
+                            <span
+                              className={
+                                p.status === "HELPLINE_FORWARDED"
+                                  ? "text-[var(--crit-ink)]"
+                                  : p.status === "NORMAL"
+                                    ? "text-[var(--ok-ink)]"
+                                    : p.status === "MILD_ISSUE" ||
+                                        p.status === "NO_PHONE_ROUTED"
+                                      ? "text-[var(--warn-ink)]"
+                                      : "text-[var(--ink)]"
+                              }
+                            >
+                              {formatPatientStatus(p.status)}
+                            </span>
+                          </td>
+                          <td className="py-4 px-5 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => void retriggerCheckin(p.id)}
+                              disabled={busyId === p.id}
+                              className="inline-flex items-center gap-1.5 text-[0.875rem] font-semibold text-[var(--ink)] nav-link cursor-pointer disabled:opacity-45"
+                              style={{ textDecorationColor: "currentColor" }}
+                            >
+                              <PhoneCall
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              Call again
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            {/* Caretaker & ASHA Updates */}
+            <section className="space-y-4">
+              <h2 className="text-[1.4rem] font-semibold tracking-[-0.015em]">
+                Caretaker and ASHA updates
+              </h2>
+
+              {caretakerAlerts.length === 0 ? (
+                <p className="fluid-card p-6 text-[0.96875rem] text-[var(--muted)]">
+                  Updates appear here automatically after each voice check-in or
+                  no-phone caretaker handoff.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {caretakerAlerts.map((alert) => {
+                    const toneClass =
+                      alert.severity === "RED"
+                        ? "bg-[var(--crit-bg)] text-[var(--crit-ink)]"
+                        : alert.severity === "GREEN"
+                          ? "bg-[var(--ok-bg)] text-[var(--ok-ink)]"
+                          : alert.severity === "YELLOW"
+                            ? "bg-[var(--warn-bg)] text-[var(--warn-ink)]"
+                            : "bg-white border border-[var(--hairline)] text-[var(--ink)]";
+
+                    return (
+                      <article
+                        key={alert.id}
+                        className={`${toneClass} rounded-3xl p-6 space-y-3`}
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 text-[0.875rem]">
+                          <span className="font-semibold">
+                            {alert.recipient_role === "HEALTH_WORKER"
+                              ? "ASHA / ANM worker"
+                              : "Family caretaker"}{" "}
+                            ({alert.recipient_phone})
+                          </span>
+                          <span className="opacity-80 tabular-nums">
+                            {new Date(alert.timestamp).toLocaleTimeString()}
+                          </span>
+                        </div>
+
+                        <h3 className="text-[1.0625rem] font-semibold leading-[1.3]">
+                          {alert.title}
+                        </h3>
+                        <p className="text-[0.9375rem] leading-[1.5]">
+                          {alert.message}
+                        </p>
+                        {alert.telugu_message && (
+                          <p
+                            className="text-[0.9375rem] leading-[1.55] pt-1 opacity-90"
+                            lang="te"
+                          >
+                            {alert.telugu_message}
+                          </p>
+                        )}
+
+                        {alert.action_required &&
+                          alert.resolved_status === "PENDING" && (
+                            <div className="flex flex-wrap items-center gap-3 pt-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void resolveNoPhone(alert.id, "OK")
+                                }
+                                disabled={busyId === alert.id}
+                                className="ui-btn ui-btn-primary"
+                              >
+                                Confirm patient OK
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void resolveNoPhone(alert.id, "ISSUE")
+                                }
+                                disabled={busyId === alert.id}
+                                className="ui-btn ui-btn-subtle"
+                              >
+                                Report issue
+                              </button>
+                            </div>
+                          )}
+
+                        {alert.resolved_status &&
+                          alert.resolved_status !== "PENDING" && (
+                            <p className="text-[0.875rem] font-semibold pt-1">
+                              Verified outcome: {alert.resolved_status}
+                            </p>
+                          )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Recent Event Log */}
+            {checkInLogs.length > 0 && (
+              <section className="space-y-4">
+                <h2 className="text-[1.4rem] font-semibold tracking-[-0.015em]">
+                  Recent check-in log
+                </h2>
+                <div className="overflow-x-auto fluid-card">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[var(--surface-tint)] text-[0.875rem] font-semibold">
+                        <th className="py-3 px-5">Time</th>
+                        <th className="py-3 px-5">Event</th>
+                        <th className="py-3 px-5">Summary</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-[0.9rem]">
+                      {checkInLogs.slice(0, 12).map((log) => (
+                        <tr
+                          key={log.id}
+                          className="even:bg-[var(--surface-tint)]/70 align-top"
+                        >
+                          <td className="py-3 px-5 whitespace-nowrap tabular-nums text-[var(--muted)]">
+                            {new Date(log.timestamp).toLocaleTimeString()}
+                          </td>
+                          <td className="py-3 px-5 whitespace-nowrap font-semibold">
+                            {formatEventType(log.event_type)}
+                          </td>
+                          <td className="py-3 px-5">
+                            <span className="font-semibold">
+                              {log.patient_name}:
+                            </span>{" "}
+                            {log.summary}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* Right 4 columns: Sticky Helpline Escalation Desk */}
+          <aside className="xl:col-span-4 xl:sticky xl:top-24 space-y-5">
+            <div
+              className={`rounded-3xl p-6 sm:p-7 space-y-5 ${
+                hasActiveTransfer
+                  ? "bg-[var(--crit-solid)] text-[var(--crit-solid-ink)]"
+                  : "clinical-dark-aura text-[var(--field-1-ink)]"
+              }`}
+            >
+              <div className="space-y-1.5">
+                <h2 className="text-[1.4rem] font-semibold tracking-[-0.02em]">
+                  104 / 108 Escalation Desk
+                </h2>
+                <p className="text-[0.9rem] opacity-85">
+                  {hasActiveTransfer
+                    ? `${activeTransfers.length} active transfer awaiting doctor connection.`
+                    : "Standing by for confirmed critical symptoms."}
+                </p>
+              </div>
+
+              {helplineTransfers.length === 0 ? (
+                <p className="text-[0.9375rem] leading-[1.55] opacity-90">
+                  When a patient confirms an urgent alert (Key 3 then Key 1) or
+                  reports a critical Telugu symptom, diagnosis and medicine
+                  context appear here immediately.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {helplineTransfers.map((tr) => {
+                    const active = tr.status === "ACTIVE_TRANSFER";
+                    return (
+                      <article
+                        key={tr.id}
+                        className={`rounded-2xl p-5 space-y-3 ${
+                          active
+                            ? "bg-white text-[var(--ink)]"
+                            : "bg-white/12 text-white"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 text-[0.875rem] font-semibold">
+                          <span>{tr.helpline_number}</span>
+                          <span className="opacity-80">
+                            {active ? "Active transfer" : "Connected"}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1 text-[0.9375rem] leading-[1.45]">
+                          <p className="font-semibold">
+                            {tr.patient_name}, {tr.age} · {tr.village_area}
+                          </p>
+                          <p>
+                            Symptom:{" "}
+                            <span className="font-semibold">
+                              {tr.reported_symptom}
+                            </span>
+                          </p>
+                          <p>Diagnosis: {tr.diagnosis}</p>
+                          <p className="opacity-85">
+                            Medicines:{" "}
+                            {tr.medicines.map((m) => m.name).join(", ")}
+                          </p>
+                        </div>
+
+                        {active && (
+                          <button
+                            type="button"
+                            onClick={() => void markConnected(tr.id)}
+                            disabled={busyId === tr.id}
+                            className="ui-btn ui-btn-primary w-full"
+                          >
+                            Mark helpline connected
+                          </button>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="fluid-card p-6 space-y-2 text-[0.875rem] text-[var(--muted)]">
+              <p className="font-semibold text-[var(--ink)]">
+                Connected storage
+              </p>
+              <p>
+                {state?.storageMode === "FIRESTORE"
+                  ? "Firebase Firestore live database"
+                  : "Local session JSON store (add Firebase config to persist remotely)"}
+              </p>
+              <p className="pt-1">
+                <Link
+                  href="/sanjeevani"
+                  className="text-[var(--ink)] font-semibold underline underline-offset-4"
+                >
+                  Open Sanjeevani scheme directory
+                </Link>
+              </p>
+            </div>
+          </aside>
+        </div>
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

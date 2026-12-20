@@ -1,4 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
 import twilio from "twilio";
+import { resolveLocalAudioPath } from "./audio";
 import { getProtocol } from "./gemini";
 import {
   appendCaretakerAlert,
@@ -7,6 +10,28 @@ import {
   setActiveCallSession,
 } from "./store";
 import type { ActiveCallSession, PatientRecord } from "./types";
+
+export function getAppBaseUrl(): string {
+  const raw =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
+  return raw.replace(/\/+$/, "");
+}
+
+export function validateTwilioSignature(params: {
+  url: string;
+  signature: string | null;
+  formParams: Record<string, string>;
+}): boolean {
+  const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
+  if (!authToken) return true;
+  if (!params.signature) return false;
+  return twilio.validateRequest(
+    authToken,
+    params.signature,
+    params.url,
+    params.formParams
+  );
+}
 
 function getTwilioClient() {
   const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
@@ -41,6 +66,7 @@ export async function synthesizeTeluguSpeech(text: string): Promise<{
         model: "bulbul:v2",
         enable_preprocessing: true,
       }),
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!res.ok) {
@@ -73,8 +99,7 @@ export async function placeOutboundVoiceCall(params: {
   const client = getTwilioClient();
   const from = process.env.TWILIO_PHONE_NUMBER?.trim();
   const to = params.to?.trim();
-  const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
+  const baseUrl = getAppBaseUrl();
 
   if (!client || !from || !to) {
     return { channel: "SIMULATED_KEYPAD" };
@@ -122,7 +147,7 @@ export async function sendCaretakerMessage(params: {
   }
 }
 
-function escapeXml(value: string): string {
+export function escapeXml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -131,18 +156,50 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+function resolvePublicAudioUrl(text: string): string | null {
+  const relPath = resolveLocalAudioPath(text);
+  if (!relPath) return null;
+  const diskPath = path.join(process.cwd(), "public", relPath.replace(/^\//, ""));
+  if (!fs.existsSync(diskPath)) return null;
+  const baseUrl = getAppBaseUrl();
+  if (!baseUrl.startsWith("https://")) return null;
+  return `${baseUrl}${relPath}`;
+}
+
+export function buildTwimlSay(message: string): string {
+  const audioUrl = resolvePublicAudioUrl(message);
+  if (audioUrl) {
+    return `<?xml version="1.0" encoding="UTF-8"?><Response><Play>${escapeXml(
+      audioUrl
+    )}</Play></Response>`;
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="te-IN">${escapeXml(
+    message
+  )}</Say></Response>`;
+}
+
 export function buildTwimlGather(params: {
   teluguPrompt: string;
   actionUrl: string;
 }): string {
+  const promptAudio = resolvePublicAudioUrl(params.teluguPrompt);
+  const noAnswerText = "సమాధానం అందలేదు. మేము మళ్ళీ కాల్ చేస్తాము.";
+  const noAnswerAudio = resolvePublicAudioUrl(noAnswerText);
+  const promptNode = promptAudio
+    ? `<Play>${escapeXml(promptAudio)}</Play>`
+    : `<Say language="te-IN">${escapeXml(params.teluguPrompt)}</Say>`;
+  const fallbackNode = noAnswerAudio
+    ? `<Play>${escapeXml(noAnswerAudio)}</Play>`
+    : `<Say language="te-IN">${escapeXml(noAnswerText)}</Say>`;
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Gather input="dtmf speech" language="te-IN" numDigits="1" action="${escapeXml(
     params.actionUrl
   )}" method="POST" timeout="12">
-    <Say language="te-IN">${escapeXml(params.teluguPrompt)}</Say>
+    ${promptNode}
   </Gather>
-  <Say language="te-IN">సమాధానం అందలేదు. మేము మళ్ళీ కాల్ చేస్తాము.</Say>
+  ${fallbackNode}
 </Response>`;
 }
 
@@ -152,15 +209,20 @@ export function buildTwimlHelplineDial(params: {
 }): string {
   const target =
     params.helplinePhone?.trim() || process.env.HELPLINE_PHONE?.trim() || "";
+  const bridgeAudio = resolvePublicAudioUrl(params.teluguBridgeMessage);
+  const bridgeNode = bridgeAudio
+    ? `<Play>${escapeXml(bridgeAudio)}</Play>`
+    : `<Say language="te-IN">${escapeXml(params.teluguBridgeMessage)}</Say>`;
+
   if (!target) {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say language="te-IN">${escapeXml(params.teluguBridgeMessage)}</Say>
+  ${bridgeNode}
 </Response>`;
   }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say language="te-IN">${escapeXml(params.teluguBridgeMessage)}</Say>
+  ${bridgeNode}
   <Dial>${escapeXml(target)}</Dial>
 </Response>`;
 }
