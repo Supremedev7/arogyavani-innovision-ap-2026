@@ -15,7 +15,7 @@ Built for **Innovision AP 2026** (*AI for Smarter Governance, Healthcare & Educa
 [![Live on Vercel](https://img.shields.io/badge/Live-Vercel%20Production-063f46?style=flat-square&logo=vercel&logoColor=white)](https://arogyavani-innovision-ap-2026.vercel.app)
 [![Tests](https://img.shields.io/badge/Tests-15%2F15%20Passing-115e38?style=flat-square)](#verification--testing)
 
-**[Live App](https://arogyavani-innovision-ap-2026.vercel.app)** · **[Live Twilio Call Test](/live-call)** ([open](https://arogyavani-innovision-ap-2026.vercel.app/live-call)) · [Visual Tour](#-visual-tour) · [How It Works](#-how-the-closed-loop-works) · [AP Data & Graphs](#-andhra-pradesh-context--scale) · [Setup Guide](#-quick-start)
+**[Live App](https://arogyavani-innovision-ap-2026.vercel.app)** · **[Explainer Video (1080p)](./docs/video/arogyavani-explainer-1080p30.mp4)** · **[Live Twilio Call Test](/live-call)** ([open](https://arogyavani-innovision-ap-2026.vercel.app/live-call)) · [Visual Tour](#-visual-tour) · [How It Works](#-how-the-closed-loop-works) · [AP Data & Graphs](#-andhra-pradesh-context--scale) · [Setup Guide](#-quick-start)
 
 </div>
 
@@ -34,6 +34,15 @@ Today, follow-up breaks for three simple reasons:
 | Running AI on every single phone call gets **very expensive** | Large cloud/LLM bills strain public health budgets | Uses **"Rules-First, Cached Voice, Exception-Only AI"**: pre-recorded Telugu prompts handle ~90% of calls at **₹0 AI cost**; Gemini runs only for open-ended speech. |
 
 > **Important Positioning:** ArogyaVani is a **downstream extension** for **Andhra Pradesh's Project Sanjeevani (CareX / Tata DiNC)**. Patient records originate inside CareX — ArogyaVani turns those passive records into proactive Telugu voice outreach and returns every outcome to the care desk.
+
+---
+
+## Explainer Video (1080p · English · Flat Editorial Motion Graphics)
+
+Watch the full **99-second, zero-AI-slop product explainer film** (`1920×1080`, `30fps`, `4.6 MB`, H.264) built with **Remotion 4 + Three.js** inside [`arogyavani-explainer/`](./arogyavani-explainer/) — covering the home-recovery gap, real Visakhapatnam Agency survey data, Project Sanjeevani (`G.O. No. 185`), our actual UI assembled in 3D, a matte 3D 2G keypad handset, 2-step safety escalation, and side-by-side AP Budget vs illustrative simulation graphs.
+
+- **[▶ Watch / Download `arogyavani-explainer-1080p30.mp4`](./docs/video/arogyavani-explainer-1080p30.mp4)** (`4.6 MB`)
+- **v2 Modular 3D Reel (`ArogyaVaniReelV2`):** Full-frame kinetic behind-text typography, 7-piece live 3D website stitching, and procedural studio SFX (`sfx_whoosh`, `sfx_snap`, `sfx_tick`, `sfx_dtmf_1`, `sfx_dtmf_3`, `sfx_alert`, `sfx_chime`) inside `arogyavani-explainer/src/v2/`.
 
 ---
 
