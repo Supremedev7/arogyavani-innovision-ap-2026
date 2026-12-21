@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,7 @@ import twilio from "twilio";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const STATE_FILE = "/tmp/patient-care-automation-state.json";
+const STATE_FILE = path.join(os.tmpdir(), "patient-care-automation-state.json");
 
 const jiti = createJiti(import.meta.url, {
   alias: {
@@ -27,6 +28,9 @@ const hospitalEntryRoute = await jiti.import(
 const stateRoute = await jiti.import("../src/app/api/state/route.ts");
 const triggerCheckinRoute = await jiti.import(
   "../src/app/api/trigger-checkin/route.ts"
+);
+const twimlCheckinRoute = await jiti.import(
+  "../src/app/api/twiml/checkin/route.ts"
 );
 
 const SAVED_ENV = {
@@ -556,6 +560,52 @@ describe("API routes end-to-end flows", () => {
     assert.equal(finalState.helplineTransfers.length, 1);
     assert.equal(finalState.helplineTransfers[0].reported_symptom, "చలి జ్వరం");
     assert.equal(finalState.helplineTransfers[0].transfer_mode, "TWILIO_DIAL");
+
+    clearExternalEnv();
+  });
+
+  it("serves TwiML <Gather> via /api/twiml/checkin webhook and validates Twilio signature", async () => {
+    clearExternalEnv();
+    await store.resetCentralState();
+    process.env.TWILIO_ACCOUNT_SID = "AC00000000000000000000000000000000";
+    process.env.TWILIO_AUTH_TOKEN = "twilio-test-auth-token";
+
+    const entryRes = await hospitalEntryRoute.POST(
+      makeJsonReq("https://example.test/api/hospital-entry", {
+        presetId: "preset_3_cancer",
+      })
+    );
+    const { patient } = await entryRes.json();
+
+    const webhookUrl = `https://example.test/api/twiml/checkin?patientId=${encodeURIComponent(patient.id)}&track=LONG_TERM_CANCER`;
+    const unsignedRes = await twimlCheckinRoute.POST(
+      makeFormReq(webhookUrl, { CallSid: "CA123" })
+    );
+    assert.equal(unsignedRes.status, 403);
+
+    const formParams = { CallSid: "CA123" };
+    const validSig = twilio.getExpectedTwilioSignature(
+      process.env.TWILIO_AUTH_TOKEN,
+      webhookUrl,
+      formParams
+    );
+    const signedRes = await twimlCheckinRoute.POST(
+      makeFormReq(webhookUrl, formParams, { "x-twilio-signature": validSig })
+    );
+    assert.equal(signedRes.status, 200);
+    assert.ok(
+      (signedRes.headers.get("content-type") ?? "").includes("text/xml")
+    );
+    const xml = await signedRes.text();
+    assert.ok(xml.includes("<Gather"));
+    assert.ok(
+      xml.includes("<Play>https://example.test/audio/long_term_cancer.wav</Play>")
+    );
+    assert.ok(
+      xml.includes(
+        `action="https://example.test/api/handle-key?patientId=${encodeURIComponent(patient.id)}"`
+      )
+    );
 
     clearExternalEnv();
   });

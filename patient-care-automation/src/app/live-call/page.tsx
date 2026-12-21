@@ -25,11 +25,13 @@ interface ReadinessInfo {
   geminiConfigured: boolean;
   appUrl: string;
   isHttps: boolean;
+  twimlWebhookUrl?: string;
 }
 
 interface CallResult {
   ok: boolean;
   callChannel: "TWILIO_VOICE" | "SIMULATED_KEYPAD";
+  callMode?: "WEBHOOK_URL" | "INLINE_TWIML";
   callSid?: string;
   callError?: string;
   callErrorCode?: string | number;
@@ -253,7 +255,7 @@ export default function LiveCallPage() {
                 <p className="font-semibold">Callback &amp; Audio URL</p>
                 <p className="opacity-85 mt-0.5 break-all">
                   {readiness.isHttps
-                    ? readiness.appUrl
+                    ? `${readiness.twimlWebhookUrl ?? `${readiness.appUrl}/api/twiml/checkin`}`
                     : "Still localhost — Twilio cannot reach it for audio or key callbacks"}
                 </p>
               </div>
@@ -453,6 +455,7 @@ export default function LiveCallPage() {
                 {result.callSid && (
                   <p className="text-[0.875rem] tabular-nums">
                     Call SID: {result.callSid}
+                    {result.callMode ? ` · Mode: ${result.callMode}` : ""}
                   </p>
                 )}
                 {(result.callError || result.error) && (
@@ -474,6 +477,18 @@ export default function LiveCallPage() {
 
           {/* Right 5 columns: Live Callback & Key Feedback Monitor */}
           <aside className="lg:col-span-5 space-y-5">
+            {readiness && !readiness.helplineConfigured && (
+              <div className="rounded-2xl p-4 bg-[var(--warn-bg)] text-[var(--warn-ink)] text-[0.875rem] leading-[1.45]">
+                <p className="font-semibold">HELPLINE_PHONE not set</p>
+                <p className="opacity-90 mt-0.5">
+                  Pressing 3 → 1 will play helpline_bridge.wav and log the
+                  transfer, but will not dial a second phone until you set{" "}
+                  <code className="font-mono">HELPLINE_PHONE</code> to a
+                  verified test number.
+                </p>
+              </div>
+            )}
+
             <section className="clinical-dark-aura text-[var(--field-1-ink)] rounded-3xl p-6 sm:p-8 space-y-5">
               <div className="space-y-1">
                 <h2 className="text-[1.35rem] font-semibold tracking-[-0.02em]">

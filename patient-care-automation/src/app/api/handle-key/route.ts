@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { classifySpokenSymptom } from "@/lib/gemini";
 import {
-  findPatientById,
   getCentralState,
   makeId,
   mutateStore,
@@ -103,7 +102,8 @@ export async function POST(req: NextRequest) {
       isConfirmStepParam = isConfirmStepParam || parsed.data.step === "confirm";
     }
 
-    const patient = await findPatientById(patientId);
+    const state = await getCentralState();
+    const patient = state.patients.find((p) => p.id === patientId);
     if (!patient) {
       return NextResponse.json(
         { error: "Patient record not found" },
@@ -111,7 +111,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const state = await getCentralState();
     const activeCall = state.activeCall;
     const isInConfirmStep =
       isConfirmStepParam ||
@@ -154,7 +153,7 @@ export async function POST(req: NextRequest) {
       });
       if (isTwilioForm) {
         return new NextResponse(buildTwimlSay(cancelMsg), {
-          headers: { "Content-Type": "text/xml" },
+          headers: { "Content-Type": "text/xml; charset=utf-8" },
         });
       }
       return NextResponse.json({
@@ -176,7 +175,7 @@ export async function POST(req: NextRequest) {
             teluguPrompt: CONFIRM_CRITICAL_TELUGU,
             actionUrl,
           }),
-          { headers: { "Content-Type": "text/xml" } }
+          { headers: { "Content-Type": "text/xml; charset=utf-8" } }
         );
       }
       return NextResponse.json({
@@ -224,7 +223,7 @@ export async function POST(req: NextRequest) {
               teluguPrompt: CONFIRM_CRITICAL_TELUGU,
               actionUrl,
             }),
-            { headers: { "Content-Type": "text/xml" } }
+            { headers: { "Content-Type": "text/xml; charset=utf-8" } }
           );
         }
 
@@ -332,7 +331,7 @@ export async function POST(req: NextRequest) {
       if (isTwilioForm) {
         return new NextResponse(
           buildTwimlHelplineDial({ teluguBridgeMessage: bridgeMsg }),
-          { headers: { "Content-Type": "text/xml" } }
+          { headers: { "Content-Type": "text/xml; charset=utf-8" } }
         );
       }
 
@@ -403,7 +402,7 @@ export async function POST(req: NextRequest) {
 
       if (isTwilioForm) {
         return new NextResponse(buildTwimlSay(okTelugu), {
-          headers: { "Content-Type": "text/xml" },
+          headers: { "Content-Type": "text/xml; charset=utf-8" },
         });
       }
 

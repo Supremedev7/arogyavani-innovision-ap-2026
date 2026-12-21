@@ -46,6 +46,7 @@ export async function GET() {
       geminiConfigured,
       appUrl,
       isHttps: appUrl.startsWith("https://"),
+      twimlWebhookUrl: `${appUrl}/api/twiml/checkin`,
     },
     {
       headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
@@ -131,6 +132,7 @@ export async function POST(req: NextRequest) {
       {
         ok: twilioPlaced,
         callChannel: dispatch.callChannel,
+        callMode: dispatch.callMode,
         callSid: dispatch.callSid,
         callError: dispatch.callError,
         callErrorCode: dispatch.callErrorCode,

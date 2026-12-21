@@ -4,7 +4,7 @@ import twilio from "twilio";
 import { resolveLocalAudioPath } from "./audio";
 import { getProtocol } from "./gemini";
 import { makeId, mutateStore } from "./store";
-import type { ActiveCallSession, PatientRecord } from "./types";
+import type { ActiveCallSession, ConditionTrack, PatientRecord } from "./types";
 
 export function getAppBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
@@ -100,11 +100,13 @@ export async function placeOutboundVoiceCall(params: {
   to?: string;
   patientId: string;
   teluguPrompt: string;
+  track?: ConditionTrack;
 }): Promise<{
   channel: "TWILIO_VOICE" | "SIMULATED_KEYPAD";
   sid?: string;
   error?: string;
   errorCode?: string | number;
+  callMode?: "WEBHOOK_URL" | "INLINE_TWIML";
 }> {
   const client = getTwilioClient();
   const from = process.env.TWILIO_PHONE_NUMBER?.trim();
@@ -123,6 +125,22 @@ export async function placeOutboundVoiceCall(params: {
   }
 
   try {
+    const isHttps = baseUrl.startsWith("https://");
+    if (isHttps) {
+      const trackQuery = params.track
+        ? `&track=${encodeURIComponent(params.track)}`
+        : "";
+      const twimlUrl = `${baseUrl}/api/twiml/checkin?patientId=${encodeURIComponent(
+        params.patientId
+      )}${trackQuery}`;
+      const call = await client.calls.create({
+        from,
+        to,
+        url: twimlUrl,
+      });
+      return { channel: "TWILIO_VOICE", sid: call.sid, callMode: "WEBHOOK_URL" };
+    }
+
     const actionUrl = `${baseUrl}/api/handle-key?patientId=${encodeURIComponent(
       params.patientId
     )}`;
@@ -134,14 +152,20 @@ export async function placeOutboundVoiceCall(params: {
         actionUrl,
       }),
     });
-    return { channel: "TWILIO_VOICE", sid: call.sid };
+    return { channel: "TWILIO_VOICE", sid: call.sid, callMode: "INLINE_TWIML" };
   } catch (err) {
     const twilioErr = err as { code?: string | number; message?: string };
+    const rawMessage =
+      twilioErr?.message || "Twilio rejected the outbound voice call request.";
+    const isTrialParamError =
+      /limited parameter access|trial account/i.test(rawMessage);
+    const helpfulMessage = isTrialParamError
+      ? `${rawMessage} — Check that the destination number is verified in Twilio Console (Verified Caller IDs) and Geographic Permissions allow its country (e.g. India +91). Note: some Twilio trial accounts restrict custom Voice parameters/URLs until upgraded or pointed to a Twilio TwiML Bin.`
+      : rawMessage;
     return {
       channel: "SIMULATED_KEYPAD",
       errorCode: twilioErr?.code,
-      error:
-        twilioErr?.message || "Twilio rejected the outbound voice call request.",
+      error: helpfulMessage,
     };
   }
 }
@@ -261,6 +285,7 @@ export async function dispatchCheckinForPatient(
       mode: "VOICE_CALL_RINGING";
       patient: PatientRecord;
       callChannel: "TWILIO_VOICE" | "SIMULATED_KEYPAD";
+      callMode?: "WEBHOOK_URL" | "INLINE_TWIML";
       callSid?: string;
       callError?: string;
       callErrorCode?: string | number;
@@ -347,6 +372,7 @@ export async function dispatchCheckinForPatient(
     to: patient.patient_phone,
     patientId: patient.id,
     teluguPrompt: protocol.telugu_voice_prompt,
+    track: patient.condition_track,
   });
 
   const now = new Date().toISOString();
@@ -380,6 +406,7 @@ export async function dispatchCheckinForPatient(
     mode: "VOICE_CALL_RINGING",
     patient,
     callChannel: callResult.channel,
+    callMode: callResult.callMode,
     callSid: callResult.sid,
     callError: callResult.error,
     callErrorCode: callResult.errorCode,

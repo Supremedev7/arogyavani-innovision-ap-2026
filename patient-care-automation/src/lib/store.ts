@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { get, put } from "@vercel/blob";
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
@@ -12,7 +13,7 @@ import type {
   PatientRecord,
 } from "./types";
 
-const STATE_FILE = path.join("/tmp", "patient-care-automation-state.json");
+const STATE_FILE = path.join(os.tmpdir(), "patient-care-automation-state.json");
 const BLOB_STATE_PATH = "arogyavani/state.json";
 const MAX_LOGS = 100;
 const MAX_ALERTS = 100;
@@ -131,7 +132,8 @@ async function saveStore(store: StorePayload): Promise<void> {
         allowOverwrite: true,
         contentType: "application/json",
       });
-    } catch {
+    } catch (err) {
+      console.error("[store] Vercel Blob write failed:", err);
       // Keep local fallback active if Vercel Blob write fails
     }
     return;
@@ -141,7 +143,8 @@ async function saveStore(store: StorePayload): Promise<void> {
   if (db) {
     try {
       await setDoc(doc(db, "patient_care_central", "live"), store);
-    } catch {
+    } catch (err) {
+      console.error("[store] Firestore write failed:", err);
       // Keep local fallback active if Firestore write fails
     }
   }
@@ -168,7 +171,8 @@ async function readStore(): Promise<{
         }
       }
       return { store, storageMode: "VERCEL_BLOB" };
-    } catch {
+    } catch (err) {
+      console.error("[store] Vercel Blob read failed:", err);
       // Fall through to local store if Vercel Blob read fails
     }
   }
@@ -185,7 +189,8 @@ async function readStore(): Promise<{
         }
       }
       return { store, storageMode: "FIRESTORE" };
-    } catch {
+    } catch (err) {
+      console.error("[store] Firestore read failed:", err);
       // Use local store if Firestore read fails
     }
   }
