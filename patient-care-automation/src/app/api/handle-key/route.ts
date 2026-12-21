@@ -1,19 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { classifySpokenSymptom } from "@/lib/gemini";
 import {
   getCentralState,
   makeId,
   mutateStore,
+  recordWebhookDiagnostic,
 } from "@/lib/store";
 import {
   buildTwimlGather,
   buildTwimlHelplineDial,
   buildTwimlSay,
   getAppBaseUrl,
+  inspectTwilioWebhookRequest,
   parseTwilioFormParams,
   sendCaretakerMessage,
-  verifyTwilioWebhookRequest,
 } from "@/lib/telecom";
 
 export const dynamic = "force-dynamic";
@@ -45,8 +46,30 @@ export async function POST(req: NextRequest) {
 
     if (isTwilioForm) {
       const formParams = await parseTwilioFormParams(req);
+      const inspection = inspectTwilioWebhookRequest(req, formParams);
 
-      if (!verifyTwilioWebhookRequest(req, formParams)) {
+      if (!inspection.valid) {
+        try {
+          after(async () => {
+            try {
+              await recordWebhookDiagnostic({
+                path: inspection.path,
+                method: inspection.method,
+                status: 403,
+                hasSignature: inspection.hasSignature,
+                hasSettingsHeader: inspection.hasSettingsHeader,
+                algorithm: inspection.algorithm,
+                candidateCount: inspection.candidateCount,
+                matched: false,
+                formKeys: inspection.formKeys,
+              });
+            } catch {
+              // Non-fatal diagnostic write failure
+            }
+          });
+        } catch {
+          // Skip outside Next.js request scope
+        }
         return NextResponse.json(
           { error: "Invalid Twilio webhook signature" },
           { status: 403 }

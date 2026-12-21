@@ -189,6 +189,11 @@ export default function LiveCallPage() {
       if (data.patient?.id) {
         setTrackedPatientId(data.patient.id);
       }
+      if (data.ok && data.callSid) {
+        const sid = data.callSid;
+        setTimeout(() => void checkCallDiagnostics(sid), 4500);
+        setTimeout(() => void checkCallDiagnostics(sid), 12000);
+      }
       await fetchState();
     } catch (err) {
       setResult({
@@ -632,6 +637,23 @@ export default function LiveCallPage() {
                       <p className="opacity-85">{trackedAlerts[0].title}</p>
                     </div>
                   )}
+                </div>
+              )}
+
+              {centralState?.lastWebhookEvent && (
+                <div className="bg-white/8 border border-white/12 rounded-2xl p-3.5 text-[0.8125rem] text-teal-50/85 space-y-0.5">
+                  <p className="font-semibold">
+                    Last webhook hit: {centralState.lastWebhookEvent.method}{" "}
+                    {centralState.lastWebhookEvent.path} → HTTP{" "}
+                    {centralState.lastWebhookEvent.status}
+                  </p>
+                  <p className="opacity-80 tabular-nums">
+                    sig={String(centralState.lastWebhookEvent.hasSignature)} ·{" "}
+                    alg={centralState.lastWebhookEvent.algorithm} ·{" "}
+                    {new Date(
+                      centralState.lastWebhookEvent.timestamp
+                    ).toLocaleTimeString()}
+                  </p>
                 </div>
               )}
             </section>

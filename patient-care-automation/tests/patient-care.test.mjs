@@ -339,7 +339,43 @@ describe("telecom TwiML and signature helpers", () => {
       }),
       true
     );
+    const sha256Sig = twilio.getExpectedTwilioSignature(
+      "test-secret-token",
+      url,
+      formParams,
+      "HMAC_SHA256"
+    );
+    assert.equal(
+      telecom.validateTwilioSignature({
+        url,
+        signature: sha256Sig,
+        formParams,
+        algorithm: "HMAC_SHA256",
+      }),
+      true
+    );
     delete process.env.TWILIO_AUTH_TOKEN;
+  });
+
+  it("ships clean RIFF/WAVE audio files without trailing metadata chunks", () => {
+    const audioDir = path.resolve(__dirname, "../public/audio");
+    const files = fs.readdirSync(audioDir).filter((f) => f.endsWith(".wav"));
+    assert.equal(files.length, 9);
+    for (const file of files) {
+      const buf = fs.readFileSync(path.join(audioDir, file));
+      assert.equal(buf.toString("ascii", 0, 4), "RIFF", file);
+      assert.equal(buf.toString("ascii", 8, 12), "WAVE", file);
+      assert.equal(buf.readUInt32LE(4), buf.length - 8, `${file} RIFF size`);
+      let off = 12;
+      const chunkIds = [];
+      while (off + 8 <= buf.length) {
+        const id = buf.toString("ascii", off, off + 4);
+        const sz = buf.readUInt32LE(off + 4);
+        chunkIds.push(id);
+        off += 8 + sz + (sz % 2);
+      }
+      assert.deepEqual(chunkIds, ["fmt ", "data"], `${file} chunks`);
+    }
   });
 
   it("parses urlencoded Twilio form parameters faithfully including empty values", async () => {

@@ -1,11 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getProtocol } from "@/lib/gemini";
-import { findPatientById } from "@/lib/store";
+import { findPatientById, recordWebhookDiagnostic } from "@/lib/store";
 import {
   buildTwimlGather,
   getAppBaseUrl,
+  inspectTwilioWebhookRequest,
   parseTwilioFormParams,
-  verifyTwilioWebhookRequest,
 } from "@/lib/telecom";
 import type { ConditionTrack } from "@/lib/types";
 
@@ -23,11 +23,40 @@ function parseTrackParam(raw: string | null): ConditionTrack | null {
   return VALID_TRACKS.has(value) ? value : null;
 }
 
+function logWebhookAsync(
+  inspection: ReturnType<typeof inspectTwilioWebhookRequest>,
+  status: number
+) {
+  try {
+    after(async () => {
+      try {
+        await recordWebhookDiagnostic({
+          path: inspection.path,
+          method: inspection.method,
+          status,
+          hasSignature: inspection.hasSignature,
+          hasSettingsHeader: inspection.hasSettingsHeader,
+          algorithm: inspection.algorithm,
+          candidateCount: inspection.candidateCount,
+          matched: inspection.valid,
+          formKeys: inspection.formKeys,
+        });
+      } catch {
+        // Non-fatal diagnostic write failure
+      }
+    });
+  } catch {
+    // Skip outside Next.js request scope (e.g. unit tests)
+  }
+}
+
 async function handleTwimlCheckin(
   req: NextRequest,
   formParams: Record<string, string>
 ): Promise<NextResponse> {
-  if (!verifyTwilioWebhookRequest(req, formParams)) {
+  const inspection = inspectTwilioWebhookRequest(req, formParams);
+  if (!inspection.valid) {
+    logWebhookAsync(inspection, 403);
     return NextResponse.json(
       { error: "Invalid Twilio webhook signature" },
       { status: 403 }
@@ -38,15 +67,22 @@ async function handleTwimlCheckin(
   const trackParam = parseTrackParam(req.nextUrl.searchParams.get("track"));
 
   if (!patientId) {
+    logWebhookAsync(inspection, 400);
     return NextResponse.json(
       { error: "patientId query parameter is required" },
       { status: 400 }
     );
   }
 
-  const patient = await findPatientById(patientId);
-  const track: ConditionTrack =
-    patient?.condition_track ?? trackParam ?? "DAILY_MEDICINE";
+  // Fast path: when ?track= is present, skip remote Blob read so TwiML responds in <20ms
+  let track: ConditionTrack = trackParam ?? "DAILY_MEDICINE";
+  if (!trackParam) {
+    const patient = await findPatientById(patientId);
+    if (patient?.condition_track) {
+      track = patient.condition_track;
+    }
+  }
+
   const protocol = getProtocol(track);
   const actionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
     patientId
@@ -57,6 +93,7 @@ async function handleTwimlCheckin(
     actionUrl,
   });
 
+  logWebhookAsync(inspection, 200);
   return new NextResponse(xml, {
     status: 200,
     headers: {

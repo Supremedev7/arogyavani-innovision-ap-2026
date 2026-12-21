@@ -123,7 +123,28 @@ async function main() {
     if (!audioData) {
       throw new Error(`No audio data returned for ${item.file}`);
     }
-    fs.writeFileSync(outPath, Buffer.from(audioData, "base64"));
+    const rawBuf = Buffer.from(audioData, "base64");
+    let finalBuf = rawBuf;
+    if (
+      rawBuf.length >= 12 &&
+      rawBuf.toString("ascii", 0, 4) === "RIFF" &&
+      rawBuf.toString("ascii", 8, 12) === "WAVE"
+    ) {
+      const keep = [rawBuf.subarray(0, 12)];
+      let off = 12;
+      while (off + 8 <= rawBuf.length) {
+        const id = rawBuf.toString("ascii", off, off + 4);
+        const sz = rawBuf.readUInt32LE(off + 4);
+        const end = off + 8 + sz + (sz % 2);
+        if (id === "fmt " || id === "data") {
+          keep.push(rawBuf.subarray(off, Math.min(end, rawBuf.length)));
+        }
+        off = end;
+      }
+      finalBuf = Buffer.concat(keep);
+      finalBuf.writeUInt32LE(finalBuf.length - 8, 4);
+    }
+    fs.writeFileSync(outPath, finalBuf);
     console.log("saved");
   }
 

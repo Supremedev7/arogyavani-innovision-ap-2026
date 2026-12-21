@@ -98,8 +98,22 @@ export interface HelplineTransfer {
   connected_at?: string;
 }
 
+export interface WebhookDiagnostic {
+  path: string;
+  method: string;
+  status: number;
+  hasSignature: boolean;
+  hasSettingsHeader: boolean;
+  algorithm: string;
+  candidateCount: number;
+  matched: boolean;
+  formKeys: string[];
+  timestamp: string;
+}
+
 export interface ActiveCallSession {
   call_id: string;
+  twilio_call_sid?: string;
   patient_id: string;
   patient_name: string;
   age: number;
@@ -125,6 +139,7 @@ export interface CentralState {
   caretakerAlerts: CaretakerAlert[];
   helplineTransfers: HelplineTransfer[];
   activeCall: ActiveCallSession | null;
+  lastWebhookEvent?: WebhookDiagnostic | null;
   storageMode: "VERCEL_BLOB" | "FIRESTORE" | "LOCAL_STORE";
   updatedAt: string;
 }

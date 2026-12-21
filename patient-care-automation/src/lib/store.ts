@@ -11,6 +11,7 @@ import type {
   CheckInLog,
   HelplineTransfer,
   PatientRecord,
+  WebhookDiagnostic,
 } from "./types";
 
 const STATE_FILE = path.join(os.tmpdir(), "patient-care-automation-state.json");
@@ -32,6 +33,7 @@ interface StorePayload {
   caretakerAlerts: CaretakerAlert[];
   helplineTransfers: HelplineTransfer[];
   activeCall: ActiveCallSession | null;
+  lastWebhookEvent?: WebhookDiagnostic | null;
   updatedAt: string;
 }
 
@@ -46,6 +48,7 @@ function createInitialStore(): StorePayload {
     caretakerAlerts: [],
     helplineTransfers: [],
     activeCall: null,
+    lastWebhookEvent: null,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -68,6 +71,7 @@ function normalizeRemoteStore(remote: unknown): StorePayload | null {
       ? data.helplineTransfers
       : [],
     activeCall: data.activeCall ?? null,
+    lastWebhookEvent: data.lastWebhookEvent ?? null,
     updatedAt:
       typeof data.updatedAt === "string"
         ? data.updatedAt
@@ -220,9 +224,23 @@ export async function getCentralState(): Promise<CentralState> {
     caretakerAlerts: [...store.caretakerAlerts],
     helplineTransfers: [...store.helplineTransfers],
     activeCall: store.activeCall ? { ...store.activeCall } : null,
+    lastWebhookEvent: store.lastWebhookEvent
+      ? { ...store.lastWebhookEvent }
+      : null,
     updatedAt: store.updatedAt,
     storageMode,
   };
+}
+
+export async function recordWebhookDiagnostic(
+  event: Omit<WebhookDiagnostic, "timestamp">
+): Promise<void> {
+  await mutateStore((store) => {
+    store.lastWebhookEvent = {
+      ...event,
+      timestamp: new Date().toISOString(),
+    };
+  });
 }
 
 export async function savePatientRecord(

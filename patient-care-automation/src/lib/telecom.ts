@@ -90,6 +90,7 @@ export function validateTwilioSignature(params: {
   url: string | string[];
   signature: string | null;
   formParams: Record<string, string>;
+  algorithm?: string;
 }): boolean {
   const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
   if (!authToken) return true;
@@ -100,32 +101,67 @@ export function validateTwilioSignature(params: {
       authToken,
       params.signature!,
       candidate,
-      params.formParams
+      params.formParams,
+      params.algorithm
     )
   );
+}
+
+export function inspectTwilioWebhookRequest(
+  req: Request & { nextUrl: { pathname: string; search: string } },
+  formParams: Record<string, string>
+): {
+  valid: boolean;
+  path: string;
+  method: string;
+  hasSignature: boolean;
+  hasSettingsHeader: boolean;
+  algorithm: string;
+  candidateCount: number;
+  formKeys: string[];
+} {
+  const urls = getCandidateTwilioUrls(req);
+  const signature = req.headers.get("x-twilio-signature");
+  const settingsHeader = req.headers.get(
+    twilio.SIGNATURE_SETTINGS_HEADER.toLowerCase()
+  );
+  const algorithm = twilio.getSignatureAlgorithm(settingsHeader);
+  const formKeys = Object.keys(formParams).sort();
+  const valid = validateTwilioSignature({
+    url: urls,
+    signature,
+    formParams,
+    algorithm,
+  });
+  if (!valid) {
+    console.error("[twilio-sig-mismatch]", {
+      path: req.nextUrl.pathname,
+      search: req.nextUrl.search,
+      method: req.method,
+      hasSignature: Boolean(signature),
+      hasSettingsHeader: Boolean(settingsHeader),
+      algorithm,
+      candidateUrls: urls,
+      formKeys,
+    });
+  }
+  return {
+    valid,
+    path: req.nextUrl.pathname,
+    method: req.method || "POST",
+    hasSignature: Boolean(signature),
+    hasSettingsHeader: Boolean(settingsHeader),
+    algorithm,
+    candidateCount: urls.length,
+    formKeys,
+  };
 }
 
 export function verifyTwilioWebhookRequest(
   req: Request & { nextUrl: { pathname: string; search: string } },
   formParams: Record<string, string>
 ): boolean {
-  const urls = getCandidateTwilioUrls(req);
-  const signature = req.headers.get("x-twilio-signature");
-  const valid = validateTwilioSignature({
-    url: urls,
-    signature,
-    formParams,
-  });
-  if (!valid) {
-    console.error("[twilio-sig-mismatch]", {
-      path: req.nextUrl.pathname,
-      search: req.nextUrl.search,
-      hasSignature: Boolean(signature),
-      candidateUrls: urls,
-      formKeys: Object.keys(formParams).sort(),
-    });
-  }
-  return valid;
+  return inspectTwilioWebhookRequest(req, formParams).valid;
 }
 
 export async function fetchTwilioCallDiagnostics(callSid: string): Promise<{
@@ -161,12 +197,13 @@ export async function fetchTwilioCallDiagnostics(callSid: string): Promise<{
       })),
     };
   } catch (err) {
+    const rawMsg =
+      err instanceof Error
+        ? err.message
+        : "Failed to fetch Twilio call diagnostics.";
     return {
       ok: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Failed to fetch Twilio call diagnostics.",
+      error: rawMsg.replace(/AC[0-9a-fA-F]{32}/g, "AC***"),
     };
   }
 }
@@ -511,6 +548,7 @@ export async function dispatchCheckinForPatient(
   const now = new Date().toISOString();
   const activeCall: ActiveCallSession = {
     call_id: `call-${Date.now().toString(36)}`,
+    twilio_call_sid: callResult.sid,
     patient_id: patient.id,
     patient_name: patient.patient_name,
     age: patient.age,
