@@ -4,6 +4,8 @@ export type PromptAudioKey =
   | "daily_medicine"
   | "post_discharge"
   | "long_term_cancer"
+  | "routine_45day"
+  | "ai_agent_greeting"
   | "confirm_critical"
   | "helpline_bridge"
   | "cancel_false_alarm"
@@ -30,6 +32,8 @@ export const PROMPT_AUDIO_FILES: Record<PromptAudioKey, string> = {
   daily_medicine: "/audio/daily_medicine.wav",
   post_discharge: "/audio/post_discharge.wav",
   long_term_cancer: "/audio/long_term_cancer.wav",
+  routine_45day: "/audio/routine_45day.wav",
+  ai_agent_greeting: "/audio/ai_agent_greeting.wav",
   confirm_critical: "/audio/confirm_critical.wav",
   helpline_bridge: "/audio/helpline_bridge.wav",
   cancel_false_alarm: "/audio/cancel_false_alarm.wav",
@@ -54,6 +58,10 @@ export const LOCALIZED_PROMPTS: Record<
       "నమస్కారం! ఆసుపత్రి నుండి ఇంటికి వచ్చాక మీ ఆరోగ్యం ఎలా ఉంది? మందుల వల్ల ఎటువంటి దుష్ప్రభావాలు, జ్వరం లేదా కుట్ల దగ్గర నొప్పి లేకపోతే 1 నొక్కండి, చిన్న అసౌకర్యం ఉంటే 2 నొక్కండి, తీవ్రమైన నొప్పి లేదా జ్వరం ఉంటే వెంటనే 3 నొక్కండి.",
     long_term_cancer:
       "నమస్కారం! కీమోథెరపీ తర్వాత మీ ఆరోగ్యం ఎలా ఉంది? చలితో కూడిన జ్వరం, ఆగని వాంతులు లేదా తీవ్రమైన నీరసం లేకపోతే 1 నొక్కండి, కొంచెం నీరసంగా ఉంటే 2 నొక్కండి, చలి జ్వరం లేదా తీవ్రమైన లక్షణాలు ఉంటే వెంటనే 3 నొక్కండి.",
+    routine_45day:
+      "నమస్కారం! ఇది మీ 45 రోజుల సాధారణ ఆరోగ్య పలకరింపు కాల్. గత కొద్ది వారాల్లో మీరు ఎలా ఉన్నారు? మీ నిద్ర, శక్తి బాగున్నాయా? ఏదైనా చిన్నపాటి తలనొప్పి, దగ్గు, నీరసం లేదా ఇతర ఆరోగ్య సమస్యలు అనిపిస్తే దయచేసి చెప్పండి.",
+    ai_agent_greeting:
+      "నమస్కారం! నేను ఆరోగ్యవాణి AI నర్స్ అసిస్టెంట్‌ని. ఈ రోజు మీకు ఎలా అనిపిస్తోంది? ఏదైనా లక్షణాలు లేదా మందుల గురించి నేరుగా మాట్లాడి చెప్పండి.",
     confirm_critical:
       "తీవ్రమైన సమస్య ఉందా? హెల్ప్‌లైన్‌కు కలపడానికి మళ్ళీ 1 నొక్కండి. పొరపాటున నొక్కితే 2 నొక్కండి.",
     helpline_bridge:
@@ -73,6 +81,10 @@ export const LOCALIZED_PROMPTS: Record<
       "नमस्ते! अस्पताल से घर आने के बाद अब आपकी तबीयत कैसी है? अगर दवाओं का कोई दुष्प्रभाव, बुखार या टांकों में दर्द नहीं है तो 1 दबाएँ, हल्की परेशानी है तो 2 दबाएँ, तेज़ दर्द या बुखार है तो तुरंत 3 दबाएँ। किसी साइड इफेक्ट के बारे में बताना हो तो सीधे बोलें।",
     long_term_cancer:
       "नमस्ते! कीमोथेरेपी के बाद आपकी तबीयत कैसी है? अगर ठंड लगकर बुखार, लगातार उल्टी या ज़्यादा कमज़ोरी नहीं है तो 1 दबाएँ, हल्की कमज़ोरी है तो 2 दबाएँ, तेज़ बुखार या गंभीर लक्षण हों तो तुरंत 3 दबाएँ। किसी साइड इफेक्ट के बारे में बताना हो तो सीधे बोलें।",
+    routine_45day:
+      "नमस्ते! यह आपकी 45 दिनों की सामान्य स्वास्थ्य बातचीत कॉल है। पिछले कुछ हफ्तों से आप कैसा महसूस कर रहे हैं? नींद और ऊर्जा ठीक है न? अगर कोई छोटी-मोटी परेशानी, जैसे हल्का सिरदर्द, खांसी या थकान हो, तो बेझिझक बताएँ।",
+    ai_agent_greeting:
+      "नमस्ते! मैं आरोग्यवाणी की AI हेल्थ असिस्टेंट हूँ। आज आपकी तबीयत कैसी है? कोई भी लक्षण या दवा से जुड़ा सवाल हो, सीधे बोलकर बताएँ।",
     confirm_critical:
       "क्या यह गंभीर समस्या है? हेल्पलाइन से जुड़ने के लिए फिर से 1 दबाएँ। गलती से दब गया हो तो 2 दबाएँ।",
     helpline_bridge:
@@ -92,6 +104,10 @@ export const LOCALIZED_PROMPTS: Record<
       "Hello! How are you feeling after coming home from the hospital? Press 1 if you have no fever, wound pain, or side effects, press 2 for mild discomfort, or press 3 right away for severe pain or fever. You can also speak directly about any side effects.",
     long_term_cancer:
       "Hello! How are you feeling after chemotherapy? Press 1 if you have no fever with chills, unstoppable vomiting, or severe weakness, press 2 for mild fatigue, or press 3 right away for high fever or serious symptoms. You can also speak directly about any side effects.",
+    routine_45day:
+      "Hello! This is your friendly 45-day routine wellness check-in. You haven't needed a hospital visit, so we're just checking in on how you feel overall. Are your energy and sleep good, or have you noticed any small health issues like a mild cough, headache, or fatigue?",
+    ai_agent_greeting:
+      "Hello! I am the ArogyaVani AI health assistant. How are you feeling today? Go ahead and speak naturally about any symptoms, side effects, or questions.",
     confirm_critical:
       "Is this a serious emergency? Press 1 again to connect to the medical helpline. Press 2 if you pressed by mistake.",
     helpline_bridge:

@@ -40,6 +40,20 @@ export const AUDIO_MANIFEST = [
   },
   {
     lang: "te",
+    file: "routine_45day.wav",
+    style:
+      "warm, friendly, calm, smooth natural human voice at relaxed lower pitch in Telugu",
+    text: "నమస్కారం! ఇది మీ 45 రోజుల సాధారణ ఆరోగ్య పలకరింపు కాల్. గత కొద్ది వారాల్లో మీరు ఎలా ఉన్నారు? మీ నిద్ర, శక్తి బాగున్నాయా? ఏదైనా చిన్నపాటి తలనొప్పి, దగ్గు, నీరసం లేదా ఇతర ఆరోగ్య సమస్యలు అనిపిస్తే దయచేసి చెప్పండి.",
+  },
+  {
+    lang: "te",
+    file: "ai_agent_greeting.wav",
+    style:
+      "warm, calm, smooth natural human nurse voice at relaxed lower pitch in Telugu",
+    text: "నమస్కారం! నేను ఆరోగ్యవాణి AI నర్స్ అసిస్టెంట్‌ని. ఈ రోజు మీకు ఎలా అనిపిస్తోంది? ఏదైనా లక్షణాలు లేదా మందుల గురించి నేరుగా మాట్లాడి చెప్పండి.",
+  },
+  {
+    lang: "te",
     file: "confirm_critical.wav",
     style: "warm, calm, clear rural healthcare nurse tone in Telugu",
     text: "తీవ్రమైన సమస్య ఉందా? హెల్ప్‌లైన్‌కు కలపడానికి మళ్ళీ 1 నొక్కండి. పొరపాటున నొక్కితే 2 నొక్కండి.",
@@ -96,6 +110,20 @@ export const AUDIO_MANIFEST = [
   },
   {
     lang: "hi",
+    file: path.join("hi", "routine_45day.wav"),
+    style:
+      "warm, friendly, calm, smooth natural human voice at relaxed lower pitch in Hindi",
+    text: "नमस्ते! यह आपकी 45 दिनों की सामान्य स्वास्थ्य बातचीत कॉल है। पिछले कुछ हफ्तों से आप कैसा महसूस कर रहे हैं? नींद और ऊर्जा ठीक है न? अगर कोई छोटी-मोटी परेशानी, जैसे हल्का सिरदर्द, खांसी या थकान हो, तो बेझिझक बताएँ।",
+  },
+  {
+    lang: "hi",
+    file: path.join("hi", "ai_agent_greeting.wav"),
+    style:
+      "warm, calm, smooth natural human nurse voice at relaxed lower pitch in Hindi",
+    text: "नमस्ते! मैं आरोग्यवाणी की AI हेल्थ असिस्टेंट हूँ। आज आपकी तबीयत कैसी है? कोई भी लक्षण या दवा से जुड़ा सवाल हो, सीधे बोलकर बताएँ।",
+  },
+  {
+    lang: "hi",
     file: path.join("hi", "confirm_critical.wav"),
     style: "warm, calm, clear healthcare nurse tone in Hindi",
     text: "क्या यह गंभीर समस्या है? हेल्पलाइन से जुड़ने के लिए फिर से 1 दबाएँ। गलती से दब गया हो तो 2 दबाएँ।",
@@ -149,6 +177,20 @@ export const AUDIO_MANIFEST = [
     file: path.join("en", "long_term_cancer.wav"),
     style: "warm, calm, clear healthcare nurse tone in Indian English",
     text: "Hello! How are you feeling after chemotherapy? Press 1 if you have no fever with chills, unstoppable vomiting, or severe weakness, press 2 for mild fatigue, or press 3 right away for high fever or serious symptoms. You can also speak directly about any side effects.",
+  },
+  {
+    lang: "en",
+    file: path.join("en", "routine_45day.wav"),
+    style:
+      "warm, friendly, calm, smooth natural human voice at relaxed lower pitch in Indian English",
+    text: "Hello! This is your friendly 45-day routine wellness check-in. You have not needed a hospital visit, so we are just checking in on how you feel overall. Are your energy and sleep good, or have you noticed any small health issues like a mild cough, headache, or fatigue?",
+  },
+  {
+    lang: "en",
+    file: path.join("en", "ai_agent_greeting.wav"),
+    style:
+      "warm, calm, smooth natural human nurse voice at relaxed lower pitch in Indian English",
+    text: "Hello! I am the ArogyaVani AI health assistant. How are you feeling today? Go ahead and speak naturally about any symptoms, side effects, or questions.",
   },
   {
     lang: "en",

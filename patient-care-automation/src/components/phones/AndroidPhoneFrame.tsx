@@ -145,26 +145,56 @@ function playTone(freq: number, duration = 0.08, volume = 0.05) {
   }
 }
 
+function pickSmoothBrowserVoice(
+  lang: SupportedLanguage
+): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return null;
+  }
+  const voices = window.speechSynthesis.getVoices();
+  const targetPrefix = LANGUAGE_BCP47[lang].toLowerCase();
+  const langShort = lang.toLowerCase();
+  const matching = voices.filter(
+    (v) =>
+      v.lang.toLowerCase().startsWith(targetPrefix) ||
+      v.lang.toLowerCase().startsWith(langShort)
+  );
+  const pool = matching.length > 0 ? matching : voices;
+  const preferred = pool.find((v) =>
+    /natural|neural|online|enhanced|samantha|rishi|veena|lekha|neerja|swara|shruti|mohan|prabhat/i.test(
+      v.name
+    )
+  );
+  return preferred ?? matching[0] ?? null;
+}
+
 function speakBrowserText(
   text: string,
   lang: SupportedLanguage,
-  muted: boolean
+  muted: boolean,
+  onDone?: () => void
 ) {
   if (
     typeof window === "undefined" ||
     muted ||
     !("speechSynthesis" in window)
   ) {
+    onDone?.();
     return;
   }
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
+    const chosen = pickSmoothBrowserVoice(lang);
+    if (chosen) utter.voice = chosen;
     utter.lang = LANGUAGE_BCP47[lang];
-    utter.rate = 0.96;
+    utter.rate = 0.9;
+    utter.pitch = 0.9;
+    utter.onend = () => onDone?.();
+    utter.onerror = () => onDone?.();
     window.speechSynthesis.speak(utter);
   } catch {
-    // Speech synthesis unavailable
+    onDone?.();
   }
 }
 
@@ -326,6 +356,8 @@ export function AndroidPhoneFrame({
   const [typedText, setTypedText] = useState("");
   const [recording, setRecording] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [speakingAi, setSpeakingAi] = useState(false);
+  const [liveMode, setLiveMode] = useState(Boolean(config.allowMicRecording));
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [clockText, setClockText] = useState("13:35");
   const [lockDateText, setLockDateText] = useState("Friday, 28 April");
@@ -351,33 +383,130 @@ export function AndroidPhoneFrame({
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const wavAudioRef = useRef<HTMLAudioElement | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
+  const vadRafRef = useRef<number>(0);
+  const vadCtxRef = useRef<AudioContext | null>(null);
+  const screenRef = useRef<AndroidScreen>(config.initialScreen);
+  const liveModeRef = useRef<boolean>(Boolean(config.allowMicRecording));
+  const startVadListeningRef = useRef<(() => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    screenRef.current = screen;
+  }, [screen]);
+
+  useEffect(() => {
+    liveModeRef.current = liveMode;
+  }, [liveMode]);
+
+  const stopVadMonitor = useCallback(() => {
+    if (vadRafRef.current) {
+      cancelAnimationFrame(vadRafRef.current);
+      vadRafRef.current = 0;
+    }
+    if (vadCtxRef.current) {
+      void vadCtxRef.current.close().catch(() => {});
+      vadCtxRef.current = null;
+    }
+  }, []);
 
   const stopWavAudio = useCallback(() => {
     if (wavAudioRef.current) {
+      wavAudioRef.current.onended = null;
+      wavAudioRef.current.onerror = null;
       wavAudioRef.current.pause();
       wavAudioRef.current.currentTime = 0;
       wavAudioRef.current = null;
     }
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+    setSpeakingAi(false);
   }, []);
 
+  const maybeAutoListen = useCallback(() => {
+    if (
+      config.allowMicRecording &&
+      liveModeRef.current &&
+      screenRef.current === "ongoing"
+    ) {
+      setTimeout(() => {
+        if (
+          liveModeRef.current &&
+          screenRef.current === "ongoing" &&
+          !mediaRecorderRef.current
+        ) {
+          void startVadListeningRef.current?.();
+        }
+      }, 280);
+    }
+  }, [config.allowMicRecording]);
+
   const playOpeningWav = useCallback(
-    (targetLang: SupportedLanguage, fallbackText: string) => {
+    (targetLang: SupportedLanguage, fallbackText: string, autoAfter = false) => {
       stopWavAudio();
+      const finish = () => {
+        setSpeakingAi(false);
+        if (autoAfter) maybeAutoListen();
+      };
       if (config.openingAudioKey && typeof window !== "undefined") {
         const el = new Audio(getAudioPath(config.openingAudioKey, targetLang));
         wavAudioRef.current = el;
+        setSpeakingAi(true);
+        el.onended = finish;
         el.onerror = () => {
           wavAudioRef.current = null;
-          speakBrowserText(fallbackText, targetLang, false);
+          speakBrowserText(fallbackText, targetLang, false, finish);
         };
         void el.play().catch(() => {
-          speakBrowserText(fallbackText, targetLang, false);
+          speakBrowserText(fallbackText, targetLang, false, finish);
         });
       } else {
-        speakBrowserText(fallbackText, targetLang, false);
+        setSpeakingAi(true);
+        speakBrowserText(fallbackText, targetLang, false, finish);
       }
     },
-    [config.openingAudioKey, stopWavAudio]
+    [config.openingAudioKey, maybeAutoListen, stopWavAudio]
+  );
+
+  const speakSmoothReply = useCallback(
+    async (text: string, targetLang: SupportedLanguage, autoAfter = false) => {
+      stopWavAudio();
+      const finish = () => {
+        setSpeakingAi(false);
+        if (autoAfter) maybeAutoListen();
+      };
+      setSpeakingAi(true);
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, language: targetLang }),
+        });
+        if (!res.ok) throw new Error("TTS fallback");
+        const blob = await res.blob();
+        if (screenRef.current !== "ongoing") {
+          setSpeakingAi(false);
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        objectUrlRef.current = url;
+        const el = new Audio(url);
+        wavAudioRef.current = el;
+        el.onended = () => {
+          stopWavAudio();
+          if (autoAfter) maybeAutoListen();
+        };
+        el.onerror = () => {
+          stopWavAudio();
+          speakBrowserText(text, targetLang, false, finish);
+        };
+        await el.play();
+      } catch {
+        speakBrowserText(text, targetLang, false, finish);
+      }
+    },
+    [maybeAutoListen, stopWavAudio]
   );
 
   useEffect(() => {
@@ -428,6 +557,7 @@ export function AndroidPhoneFrame({
 
   useEffect(() => {
     return () => {
+      stopVadMonitor();
       stopWavAudio();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -436,7 +566,7 @@ export function AndroidPhoneFrame({
         streamRef.current.getTracks().forEach((tr) => tr.stop());
       }
     };
-  }, [stopWavAudio]);
+  }, [stopVadMonitor, stopWavAudio]);
 
   const stopMicStream = useCallback(() => {
     if (streamRef.current) {
@@ -464,10 +594,12 @@ export function AndroidPhoneFrame({
       ]);
       setScreen("ongoing");
       if (speaker) {
-        playOpeningWav(lang, opening);
+        playOpeningWav(lang, opening, Boolean(config.allowMicRecording));
+      } else if (config.allowMicRecording && liveModeRef.current) {
+        setTimeout(() => void startVadListeningRef.current?.(), 400);
       }
     },
-    [config.callerNumber, config.openingLines, lang, playOpeningWav, speaker]
+    [config.allowMicRecording, config.callerNumber, config.openingLines, lang, playOpeningWav, speaker]
   );
 
   const sendToGemini = useCallback(
@@ -534,7 +666,13 @@ export function AndroidPhoneFrame({
           savedRecord: data.savedRecord,
         });
         if (speaker && !muted) {
-          speakBrowserText(data.agentReply, lang, false);
+          void speakSmoothReply(
+            data.agentReply,
+            lang,
+            Boolean(config.allowMicRecording)
+          );
+        } else {
+          maybeAutoListen();
         }
       } catch (err) {
         setStatusNote(
@@ -546,15 +684,10 @@ export function AndroidPhoneFrame({
         setProcessing(false);
       }
     },
-    [activeDialTarget, config, lang, muted, onResult, speaker, turns]
+    [activeDialTarget, config, lang, maybeAutoListen, muted, onResult, speakSmoothReply, speaker, turns]
   );
 
-  async function toggleRecording() {
-    if (recording) {
-      mediaRecorderRef.current?.stop();
-      setRecording(false);
-      return;
-    }
+  const startRecordingWithVad = useCallback(async () => {
     if (
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia ||
@@ -564,6 +697,8 @@ export function AndroidPhoneFrame({
       return;
     }
     try {
+      stopWavAudio();
+      stopVadMonitor();
       setStatusNote(null);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -582,9 +717,12 @@ export function AndroidPhoneFrame({
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       recorder.onstop = () => {
+        stopVadMonitor();
         const type = recorder.mimeType || "audio/webm";
         const blob = new Blob(chunksRef.current, { type });
+        mediaRecorderRef.current = null;
         stopMicStream();
+        setRecording(false);
         if (blob.size < 256) {
           setStatusNote("Recording too short — speak at least 1 second.");
           return;
@@ -593,17 +731,81 @@ export function AndroidPhoneFrame({
           sendToGemini({ audioBase64: b64, audioMimeType: type })
         );
       };
+
       recorder.start();
       setRecording(true);
-      playTone(880, 0.08, 0.05);
+      playTone(880, 0.06, 0.035);
+
+      // Lightweight silence detection for natural live turn-taking
+      if (liveModeRef.current && typeof window !== "undefined") {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext })
+            .webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          vadCtxRef.current = ctx;
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          src.connect(analyser);
+          const samples = new Uint8Array(analyser.frequencyBinCount);
+          let spoke = false;
+          let lastVoiceAt = Date.now();
+          const startedAt = Date.now();
+
+          const check = () => {
+            if (!mediaRecorderRef.current || mediaRecorderRef.current.state !== "recording") {
+              return;
+            }
+            analyser.getByteTimeDomainData(samples);
+            let sum = 0;
+            for (let i = 0; i < samples.length; i++) {
+              const v = (samples[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / samples.length);
+            const now = Date.now();
+            if (rms > 0.028) {
+              spoke = true;
+              lastVoiceAt = now;
+            }
+            if (
+              (spoke && now - lastVoiceAt > 1450) ||
+              now - startedAt > 16000
+            ) {
+              mediaRecorderRef.current.stop();
+              return;
+            }
+            vadRafRef.current = requestAnimationFrame(check);
+          };
+          vadRafRef.current = requestAnimationFrame(check);
+        }
+      }
     } catch {
       setStatusNote("Mic permission denied — use a sample phrase below.");
     }
+  }, [sendToGemini, stopMicStream, stopVadMonitor, stopWavAudio]);
+
+  useEffect(() => {
+    startVadListeningRef.current = startRecordingWithVad;
+  }, [startRecordingWithVad]);
+
+  async function toggleRecording() {
+    if (recording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    await startRecordingWithVad();
   }
 
   async function endAndSyncCall() {
-    if (recording) {
-      mediaRecorderRef.current?.stop();
+    stopVadMonitor();
+    if (recording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.onstop = null;
+      mediaRecorderRef.current.stop();
+      mediaRecorderRef.current = null;
       setRecording(false);
     }
     stopMicStream();
@@ -1503,10 +1705,12 @@ export function AndroidPhoneFrame({
                     {recording
                       ? "Listening..."
                       : processing
-                        ? "Analyzing with AI..."
-                        : isCallingIntro
-                          ? "Calling..."
-                          : formatTimer(elapsedSec)}
+                        ? "Thinking..."
+                        : speakingAi
+                          ? "Speaking..."
+                          : isCallingIntro
+                            ? "Calling..."
+                            : formatTimer(elapsedSec)}
                   </div>
                 </div>
 
@@ -1734,32 +1938,47 @@ export function AndroidPhoneFrame({
       {/* External live response helper when call is active */}
       {screen === "ongoing" && (
         <div className="w-full max-w-[340px] rounded-2xl bg-white border border-[var(--hairline)] p-3.5 space-y-2.5 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[0.72rem] font-semibold text-[var(--ink)]">
               {config.allowMicRecording
-                ? "Direct Gemini AI · Mic or text"
+                ? "Direct Gemini AI · Smooth voice"
                 : "Gather reply → Gemini AI"}
             </span>
-            <div className="inline-flex rounded-full overflow-hidden border border-[var(--hairline)] text-[0.65rem] font-semibold">
-              {(["te", "hi", "en"] as SupportedLanguage[]).map((code) => (
+            <div className="flex items-center gap-1.5">
+              {config.allowMicRecording && (
                 <button
-                  key={code}
                   type="button"
-                  onClick={() => {
-                    setLang(code);
-                    if (config.openingAudioKey && speaker) {
-                      playOpeningWav(code, config.openingLines[code]);
-                    }
-                  }}
-                  className={`px-2 py-0.5 uppercase cursor-pointer ${
-                    lang === code
-                      ? "bg-[var(--ink)] text-white"
-                      : "bg-white text-[var(--muted)]"
+                  onClick={() => setLiveMode((v) => !v)}
+                  className={`rounded-full px-2 py-0.5 text-[0.65rem] font-semibold cursor-pointer transition-colors ${
+                    liveMode
+                      ? "bg-[#16a34a] text-white"
+                      : "bg-[var(--surface-tint)] text-[var(--muted)]"
                   }`}
                 >
-                  {code}
+                  {liveMode ? "Live: ON" : "Live: OFF"}
                 </button>
-              ))}
+              )}
+              <div className="inline-flex rounded-full overflow-hidden border border-[var(--hairline)] text-[0.65rem] font-semibold">
+                {(["te", "hi", "en"] as SupportedLanguage[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      setLang(code);
+                      if (config.openingAudioKey && speaker) {
+                        playOpeningWav(code, config.openingLines[code]);
+                      }
+                    }}
+                    className={`px-2 py-0.5 uppercase cursor-pointer ${
+                      lang === code
+                        ? "bg-[var(--ink)] text-white"
+                        : "bg-white text-[var(--muted)]"
+                    }`}
+                  >
+                    {code}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
