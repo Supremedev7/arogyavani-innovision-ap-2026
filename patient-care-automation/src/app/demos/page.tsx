@@ -7,6 +7,7 @@ import {
   Bot,
   CalendarCheck,
   CheckCircle2,
+  Loader2,
   Phone,
   Pill,
   ShieldAlert,
@@ -36,72 +37,36 @@ const TABS: Array<{
 }> = [
   {
     id: "elder",
-    title: "1. Elder Keypad",
+    title: "Elder Keypad",
     subtitle: "2G buttons · Daily meds",
     icon: Phone,
   },
   {
     id: "chronic",
-    title: "2. Chronic / Surgery",
-    subtitle: "Voice → Symptoms & meds",
+    title: "Chronic / Surgery",
+    subtitle: "Voice · Symptoms & meds",
     icon: Activity,
   },
   {
     id: "routine",
-    title: "3. 45-Day Health Check",
-    subtitle: "Healthy citizen · Voice",
+    title: "45-Day Check",
+    subtitle: "Routine wellness voice",
     icon: CalendarCheck,
   },
   {
     id: "agent",
-    title: "4. Call AI Agent",
-    subtitle: "Android dialer → Gemini",
+    title: "Call AI Agent",
+    subtitle: "Home → Dialer → Gemini",
     icon: Bot,
   },
 ];
 
-const CHRONIC_CONFIG: AndroidPhoneConfig = {
-  scenario: "CHRONIC_RECOVERY",
-  deviceLabel: "Android Touch Phone — Chronic & Post-Surgery Recovery",
-  initialScreen: "incoming",
-  callerName: "ArogyaVani Recovery",
-  callerSubtitle: "Post-Surgery & Chronic Care Voice Check",
-  callerNumber: "155337",
-  patientName: "Sri Venkata Ramana",
-  age: 59,
-  villageArea: "Kakinada Rural",
-  diagnosis: "Post-Hernia Surgery (Day 5) & Type 2 Diabetes",
-  prescribedMeds: "Amoxicillin 625mg, Paracetamol 650mg, Metformin 500mg",
-  openingLines: {
-    te: "నమస్కారం! ఆపరేషన్ తర్వాత మీ ఆరోగ్యం ఎలా ఉంది? మీకు ఉన్న లక్షణాలు లేదా మందుల వివరాలను నేరుగా మాట్లాడి చెప్పండి.",
-    hi: "नमस्ते! सर्जरी और घर आने के बाद अब आपकी तबीयत कैसी है? अपने लक्षण और दवाइयों के बारे में सीधे बोलकर बताएँ।",
-    en: "Hello! How is your recovery after surgery? Speak freely about any symptoms, pain, fever, or which medicines you took today.",
-  },
-  sampleUtterances: {
-    te: [
-      "నేను మందులు వేసుకున్నాను, కానీ కొంచెం నీరసంగా ఉంది",
-      "కుట్ల దగ్గర చీము మరియు జ్వరం ఉంది",
-      "జ్వరం లేదు, అంతా బాగుంది",
-    ],
-    hi: [
-      "मैंने सुबह की दवा ले ली है, हल्की थकान है",
-      "टांकों में सूजन और तेज़ बुखार है",
-      "बुखार नहीं है, मैं ठीक हूँ",
-    ],
-    en: [
-      "I took Paracetamol and Metformin, feeling mild fatigue today",
-      "I forgot Amoxicillin and have high fever with wound pus",
-      "Feeling fine, no fever or pain, took all medicines",
-    ],
-  },
-};
-
 const ROUTINE_CONFIG: AndroidPhoneConfig = {
   scenario: "ROUTINE_45DAY",
-  deviceLabel: "Android Touch Phone — 45-Day Preventive Health Check",
+  deviceLabel: "Smartphone — 45-Day Preventive Health Check",
   initialScreen: "incoming",
-  callerName: "ArogyaVani Preventive",
-  callerSubtitle: "Once-in-45-Days Wellness Check-In",
+  callerName: "ArogyaVani Care",
+  callerSubtitle: "45-Day Health Check-In",
   callerNumber: "104",
   patientName: "Smt. Lakshmi Priya",
   age: 34,
@@ -109,9 +74,9 @@ const ROUTINE_CONFIG: AndroidPhoneConfig = {
   diagnosis: "Routine 45-Day Preventive Wellness Check",
   prescribedMeds: "Iron-Folic Acid (optional preventive)",
   openingLines: {
-    te: "నమస్కారం! ఇది మీ 45 రోజుల సాధారణ ఆరోగ్య తనిఖీ కాల్. గత నెలలో మీ ఆరోగ్యం ఎలా ఉంది? ఏదైనా సమస్య లేదా మందుల అవసరం ఉందా?",
-    hi: "नमस्ते! यह आपकी 45 दिनों की नियमित स्वास्थ्य जांच कॉल है। पिछले डेढ़ महीने में आपकी तबीयत कैसी रही? कुछ भी बदल गया हो तो बोलकर बताएँ।",
-    en: "Hello! This is your 45-day routine health check-in. How have you been feeling over the past month, and are you taking any new medicines?",
+    te: "నమస్కారం! ఇది మీ 45 రోజుల సాధారణ ఆరోగ్య తనిఖీ కాల్. గత నెలలో మీ ఆరోగ్యం ఎలా ఉంది?",
+    hi: "नमस्ते! यह आपकी 45 दिनों की नियमित स्वास्थ्य जांच कॉल है। पिछले महीने में आपकी तबीयत कैसी रही?",
+    en: "Hello! This is your 45-day routine health check-in. How have you been feeling lately?",
   },
   sampleUtterances: {
     te: [
@@ -123,7 +88,7 @@ const ROUTINE_CONFIG: AndroidPhoneConfig = {
       "पिछले हफ्ते हल्की खांसी और थकान थी",
     ],
     en: [
-      "All good, sleeping well, no fever or symptoms at all",
+      "All good, sleeping well, no fever or symptoms",
       "Mild cough and occasional dizziness since last week",
     ],
   },
@@ -131,25 +96,21 @@ const ROUTINE_CONFIG: AndroidPhoneConfig = {
 
 const AGENT_CONFIG: AndroidPhoneConfig = {
   scenario: "AI_HELPLINE_AGENT",
-  deviceLabel: "Android Touch Phone — Dial Live Gemini AI Health Agent",
-  initialScreen: "home",
-  callerName: "ArogyaVani AI Agent",
-  callerSubtitle: "24×7 Live Gemini Nurse Assistant",
+  deviceLabel: "Smartphone — Dial Live Gemini AI Health Agent",
+  initialScreen: "home1",
+  showOsScreens: true,
+  callerName: "ArogyaVani AI",
+  callerSubtitle: "24×7 Live Gemini Health Agent",
   callerNumber: "155337",
   patientName: "Sri Subba Rao",
   age: 64,
   villageArea: "Amalapuram",
   diagnosis: "Post-Chemotherapy Cycle 2 & Hypertension",
   prescribedMeds: "Ondansetron 4mg, Amlodipine 5mg, Pantoprazole 40mg",
-  suggestedDialNumbers: [
-    { number: "155337", label: "Sanjeevani AI" },
-    { number: "104", label: "Health Desk" },
-    { number: "108", label: "Emergency" },
-  ],
   openingLines: {
-    te: "నమస్కారం! నేను ఆరోగ్యవాణి AI నర్స్ అసిస్టెంట్‌ని. మీకు ఉన్న లక్షణాలు లేదా మందుల సైడ్ ఎఫెక్ట్స్ గురించి చెప్పండి.",
-    hi: "नमस्ते! मैं आरोग्यवाणी लाइव AI हेल्थ एजेंट हूँ। कृपया अपने लक्षण या दवाइयों के किसी साइड इफेक्ट के बारे में बताएँ।",
-    en: "Hello! I am the live ArogyaVani AI Health Agent. Tell me how you feel after treatment, any side effects, or medicines you missed.",
+    te: "నమస్కారం! నేను ఆరోగ్యవాణి AI నర్స్ అసిస్టెంట్‌ని. మీ లక్షణాలు లేదా మందుల సైడ్ ఎఫెక్ట్స్ చెప్పండి.",
+    hi: "नमस्ते! मैं आरोग्यवाणी लाइव AI हेल्थ एजेंट हूँ। अपने लक्षण या दवा के साइड इफेक्ट बताएँ।",
+    en: "Hello! I am the live ArogyaVani AI Health Agent. Tell me any symptoms, side effects, or missed medicines.",
   },
   sampleUtterances: {
     te: [
@@ -164,15 +125,17 @@ const AGENT_CONFIG: AndroidPhoneConfig = {
     ],
     en: [
       "I took Ondansetron but still have mild nausea and fatigue",
-      "I have high fever with chills since last night",
-      "Missed my morning Amlodipine tablet and feeling slightly dizzy",
+      "High fever with chills since last night",
+      "Missed my morning Amlodipine and feeling dizzy",
     ],
   },
 };
 
 function triageBadgeClass(triage: TriageLevel): string {
-  if (triage === "CRITICAL") return "bg-[var(--crit-bg)] text-[var(--crit-ink)]";
-  if (triage === "MILD_ISSUE") return "bg-[var(--warn-bg)] text-[var(--warn-ink)]";
+  if (triage === "CRITICAL")
+    return "bg-[var(--crit-bg)] text-[var(--crit-ink)]";
+  if (triage === "MILD_ISSUE")
+    return "bg-[var(--warn-bg)] text-[var(--warn-ink)]";
   return "bg-[var(--ok-bg)] text-[var(--ok-ink)]";
 }
 
@@ -187,11 +150,41 @@ function medBadgeClass(status: ExtractedMedication["status"]): string {
 }
 
 export default function CallsDemoPage() {
-  const [activeTab, setActiveTab] = useState<DemoTab>("chronic");
+  const [activeTab, setActiveTab] = useState<DemoTab>("agent");
+
+  // Prefilled intake form state — ELDER KEYPAD ONLY
+  const [elderName, setElderName] = useState("Smt. Satyavati Devi");
+  const [elderAge, setElderAge] = useState("68");
+  const [elderVillage, setElderVillage] = useState("Mummidivaram");
+  const [elderPhone, setElderPhone] = useState("+919848011223");
+  const [elderDiagnosis, setElderDiagnosis] = useState(
+    "Hypertension & Type 2 Diabetes"
+  );
+  const [elderMeds, setElderMeds] = useState(
+    "Amlodipine 5mg (AM), Metformin 500mg (AM/PM)"
+  );
+  const [elderSaving, setElderSaving] = useState(false);
+  const [elderSavedNote, setElderSavedNote] = useState<string | null>(null);
+  const [elderRingCount, setElderRingCount] = useState(0);
   const [elderOutcome, setElderOutcome] = useState<{
     lang: SupportedLanguage;
     outcome: string;
   } | null>(null);
+
+  // Prefilled intake form state — CHRONIC / SURGERY ONLY
+  const [chronicName, setChronicName] = useState("Sri Venkata Ramana");
+  const [chronicAge, setChronicAge] = useState("59");
+  const [chronicVillage, setChronicVillage] = useState("Kakinada Rural");
+  const [chronicPhone, setChronicPhone] = useState("+919701233445");
+  const [chronicDiagnosis, setChronicDiagnosis] = useState(
+    "Post-Hernia Surgery (Day 5) & Diabetes"
+  );
+  const [chronicMeds, setChronicMeds] = useState(
+    "Amoxicillin 625mg, Paracetamol 650mg, Metformin 500mg"
+  );
+  const [chronicSaving, setChronicSaving] = useState(false);
+  const [chronicSavedNote, setChronicSavedNote] = useState<string | null>(null);
+
   const [latestExtraction, setLatestExtraction] = useState<{
     transcript: string;
     agentReply: string;
@@ -217,16 +210,123 @@ export default function CallsDemoPage() {
 
   useEffect(() => {
     const t0 = setTimeout(() => void fetchSynced(), 0);
-    const interval = setInterval(() => void fetchSynced(), 2000);
+    const interval = setInterval(() => void fetchSynced(), 2500);
     return () => {
       clearTimeout(t0);
       clearInterval(interval);
     };
   }, [fetchSynced]);
 
+  async function saveElderIntakeAndRing(e: React.FormEvent) {
+    e.preventDefault();
+    setElderSaving(true);
+    setElderSavedNote(null);
+    try {
+      const medsList = elderMeds
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((name) => ({ name, timing: "Daily prescribed" }));
+      const res = await fetch("/api/hospital-entry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patient_name: elderName.trim() || "Elder Patient",
+          age: Number(elderAge) || 68,
+          village_area: elderVillage.trim() || "Mummidivaram",
+          condition_track: "DAILY_MEDICINE",
+          diagnosis: elderDiagnosis.trim() || "Daily medication follow-up",
+          medicines: medsList,
+          phone_status: "HAS_PHONE",
+          patient_phone: elderPhone.trim() || "+919848011223",
+        }),
+      });
+      if (!res.ok) throw new Error("Could not enroll patient.");
+      setElderSavedNote("Enrolled & ringing 2G handset.");
+      setElderRingCount((c) => c + 1);
+    } catch (err) {
+      setElderSavedNote(
+        err instanceof Error ? err.message : "Could not enroll patient."
+      );
+    } finally {
+      setElderSaving(false);
+    }
+  }
+
+  async function saveChronicIntake(e: React.FormEvent) {
+    e.preventDefault();
+    setChronicSaving(true);
+    setChronicSavedNote(null);
+    try {
+      const medsList = chronicMeds
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((name) => ({ name, timing: "Post-discharge schedule" }));
+      const res = await fetch("/api/hospital-entry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patient_name: chronicName.trim() || "Chronic Patient",
+          age: Number(chronicAge) || 59,
+          village_area: chronicVillage.trim() || "Kakinada Rural",
+          condition_track: "POST_DISCHARGE",
+          diagnosis: chronicDiagnosis.trim() || "Post-surgery recovery",
+          medicines: medsList,
+          phone_status: "HAS_PHONE",
+          patient_phone: chronicPhone.trim() || "+919701233445",
+        }),
+      });
+      if (!res.ok) throw new Error("Could not save chronic intake.");
+      setChronicSavedNote("Saved to Operations Desk. Ready to answer call.");
+    } catch (err) {
+      setChronicSavedNote(
+        err instanceof Error ? err.message : "Could not save intake."
+      );
+    } finally {
+      setChronicSaving(false);
+    }
+  }
+
+  const chronicConfig: AndroidPhoneConfig = {
+    scenario: "CHRONIC_RECOVERY",
+    deviceLabel: "Smartphone — Chronic & Post-Surgery Recovery",
+    initialScreen: "incoming",
+    callerName: "ArogyaVani Recovery",
+    callerSubtitle: "Post-Surgery & Chronic Voice Check",
+    callerNumber: "155337",
+    patientName: chronicName.trim() || "Sri Venkata Ramana",
+    age: Number(chronicAge) || 59,
+    villageArea: chronicVillage.trim() || "Kakinada Rural",
+    diagnosis: chronicDiagnosis.trim(),
+    prescribedMeds: chronicMeds.trim(),
+    openingLines: {
+      te: "నమస్కారం! ఆపరేషన్ తర్వాత మీ ఆరోగ్యం ఎలా ఉంది? మీ లక్షణాలు లేదా మందుల వివరాలు చెప్పండి.",
+      hi: "नमस्ते! सर्जरी और घर आने के बाद अब आपकी तबीयत कैसी है? लक्षण और दवाइयों के बारे में बताएँ।",
+      en: "Hello! How is your recovery after discharge? Tell me about any symptoms or medicines you took today.",
+    },
+    sampleUtterances: {
+      te: [
+        "నేను మందులు వేసుకున్నాను, కానీ కొంచెం నీరసంగా ఉంది",
+        "కుట్ల దగ్గర చీము మరియు జ్వరం ఉంది",
+        "జ్వరం లేదు, అంతా బాగుంది",
+      ],
+      hi: [
+        "मैंने सुबह की दवा ले ली है, हल्की थकान है",
+        "टांकों में सूजन और तेज़ बुखार है",
+        "बुखार नहीं है, मैं ठीक हूँ",
+      ],
+      en: [
+        "Took Paracetamol and Metformin, feeling mild fatigue",
+        "Forgot Amoxicillin and have high fever with wound pus",
+        "Feeling fine, no fever or pain, took all medicines",
+      ],
+    },
+  };
+
   const activeAndroidConfig =
     activeTab === "chronic"
-      ? CHRONIC_CONFIG
+      ? chronicConfig
       : activeTab === "routine"
         ? ROUTINE_CONFIG
         : AGENT_CONFIG;
@@ -235,36 +335,27 @@ export default function CallsDemoPage() {
     <div className="min-h-[100svh] clinical-aura text-[var(--ink)] flex flex-col">
       <SiteHeader active="demos" />
 
-      <main className="flex-1 w-full max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 pt-10 pb-16 space-y-10">
-        {/* Heading */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-[62ch] space-y-3">
-            <h1 className="text-[clamp(2.2rem,4vw,3.4rem)] leading-[1.03] tracking-[-0.03em] font-semibold">
-              Live mobile calls demo
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-6 sm:px-10 lg:px-12 pt-8 pb-16 space-y-8">
+        {/* Clean concise header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <h1 className="text-[clamp(2rem,3.6vw,3rem)] leading-[1.04] tracking-[-0.03em] font-semibold">
+              Calls Demo
             </h1>
-            <p className="text-[1.0625rem] leading-[1.58] text-[var(--muted)]">
-              Test all four ArogyaVani call experiences side by side: a tactile
-              2G keypad handset for elders and three realistic Android touch
-              phones that stream voice to Gemini LLM and push extracted symptoms
-              &amp; medications straight to{" "}
-              <Link
-                href="/central"
-                className="text-[var(--ink)] font-semibold underline underline-offset-4"
-              >
-                Operations Desk
-              </Link>
-              .
+            <p className="text-[1rem] text-[var(--muted)]">
+              Operate all four realistic phone workflows. Voice calls extract
+              symptoms &amp; medicines live to Operations.
             </p>
           </div>
           <Link href="/central" className="ui-btn ui-btn-subtle shrink-0">
-            Open Operations Desk
+            View Operations
           </Link>
         </div>
 
-        {/* 4 Demo Sub-Section Selector */}
+        {/* Clean 4-tab bar */}
         <nav
-          aria-label="Call demo scenarios"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"
+          aria-label="Call demo tabs"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 bg-white/75 backdrop-blur-md p-1.5 rounded-3xl border border-[var(--hairline)]"
         >
           {TABS.map((tab) => {
             const Icon = tab.icon;
@@ -277,27 +368,23 @@ export default function CallsDemoPage() {
                   setActiveTab(tab.id);
                   setLatestExtraction(null);
                 }}
-                className={`text-left rounded-3xl p-5 flex items-start gap-3.5 transition-all cursor-pointer border ${
+                className={`text-left rounded-2xl px-4 py-3 flex items-center gap-3 transition-all cursor-pointer ${
                   selected
-                    ? "bg-[var(--field-1)] text-[var(--field-1-ink)] border-[var(--field-1)] shadow-lg"
-                    : "bg-white text-[var(--ink)] border-[var(--hairline)] hover:bg-[var(--surface-tint)]"
+                    ? "bg-[var(--ink)] text-white shadow-sm"
+                    : "text-[var(--ink)] hover:bg-[var(--surface-tint)]"
                 }`}
               >
-                <span
-                  className={`h-10 w-10 rounded-2xl shrink-0 flex items-center justify-center ${
-                    selected
-                      ? "bg-teal-400/20 text-teal-200"
-                      : "bg-[var(--surface-tint)] text-[var(--accent)]"
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    selected ? "text-teal-300" : "text-[var(--accent)]"
                   }`}
-                >
-                  <Icon className="h-5 w-5" />
-                </span>
-                <div>
-                  <div className="font-semibold text-[0.96875rem] leading-tight">
+                />
+                <div className="min-w-0">
+                  <div className="font-semibold text-[0.9rem] leading-tight truncate">
                     {tab.title}
                   </div>
                   <div
-                    className={`text-[0.8125rem] mt-1 ${
+                    className={`text-[0.74rem] truncate mt-0.5 ${
                       selected ? "text-teal-100/80" : "text-[var(--muted)]"
                     }`}
                   >
@@ -309,29 +396,17 @@ export default function CallsDemoPage() {
           })}
         </nav>
 
-        {/* Active Demo Stage */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Left: Realistic Mobile Frame */}
-          <section className="lg:col-span-5 fluid-panel p-6 sm:p-8 flex flex-col items-center gap-4">
-            <div className="text-center space-y-1">
-              <p className="text-[0.8125rem] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                {activeTab === "elder"
-                  ? "2G Feature Phone · Zero Smartphone Needed"
-                  : activeTab === "agent"
-                    ? "Android Home Screen → Dialer → Live Gemini AI"
-                    : "Android Smartphone · Real Mic Voice Input"}
-              </p>
-              <p className="text-[0.8125rem] text-[var(--muted)]">
-                {activeTab === "elder"
-                  ? "Tap green to ring → 1 Telugu · 2 Hindi · 3 English → 1/2/3"
-                  : activeTab === "agent"
-                    ? "Tap Phone → dial 155337 or 104 → speak or tap a sample phrase"
-                    : "Tap Answer → hold/tap mic (or pick a sample) → End & Sync"}
-              </p>
-            </div>
-
+        {/* Stage */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: Clean Phone Hardware Stage */}
+          <section className="lg:col-span-5 flex flex-col items-center py-2">
             {activeTab === "elder" ? (
-              <ElderKeypadPhone onOutcome={(info) => setElderOutcome(info)} />
+              <ElderKeypadPhone
+                key={elderRingCount}
+                patientName={elderName}
+                initialRinging={elderRingCount > 0}
+                onOutcome={(info) => setElderOutcome(info)}
+              />
             ) : (
               <AndroidPhoneFrame
                 key={activeTab}
@@ -347,107 +422,286 @@ export default function CallsDemoPage() {
             )}
           </section>
 
-          {/* Right: Scenario Guide + Live Extracted Symptoms & Medications */}
+          {/* Right: Prefilled Intake (ONLY Elder & Chronic) + Live Outcome/Extraction */}
           <aside className="lg:col-span-7 space-y-6">
-            {/* Live Gemini Extraction Card */}
-            <section className="fluid-card p-6 sm:p-8 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-[1.35rem] font-semibold tracking-[-0.02em]">
-                    {activeTab === "elder"
-                      ? "Elderly keypad outcome"
-                      : "Live Gemini extraction (Symptoms & Meds)"}
-                  </h2>
-                  <p className="text-[0.875rem] text-[var(--muted)] mt-0.5">
-                    {activeTab === "elder"
-                      ? "Pre-generated Telugu, Hindi, and English WAV clips run at ₹0 runtime AI cost."
-                      : "Audio or transcript goes straight to Gemini 2.5 Flash and syncs live to Operations Desk."}
-                  </p>
+            {/* Prefilled Patient Intake Form — ONLY on Elder Keypad */}
+            {activeTab === "elder" && (
+              <form
+                onSubmit={(e) => void saveElderIntakeAndRing(e)}
+                className="fluid-card p-6 sm:p-7 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-[1.2rem] font-semibold tracking-[-0.015em]">
+                      Prefilled elder intake
+                    </h2>
+                    <p className="text-[0.82rem] text-[var(--muted)]">
+                      Edit or submit directly to enroll &amp; ring the 2G phone.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--surface-tint)] px-3 py-1 text-[0.72rem] font-semibold text-[var(--ink)]">
+                    Daily Medicine
+                  </span>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="sm:col-span-2 block text-[0.78rem] font-semibold">
+                    Patient name
+                    <input
+                      value={elderName}
+                      onChange={(e) => setElderName(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem]"
+                    />
+                  </label>
+                  <label className="block text-[0.78rem] font-semibold">
+                    Age
+                    <input
+                      type="number"
+                      value={elderAge}
+                      onChange={(e) => setElderAge(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem] tabular-nums"
+                    />
+                  </label>
+                  <label className="block text-[0.78rem] font-semibold">
+                    Village
+                    <input
+                      value={elderVillage}
+                      onChange={(e) => setElderVillage(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem]"
+                    />
+                  </label>
+                  <label className="sm:col-span-2 block text-[0.78rem] font-semibold">
+                    Phone number
+                    <input
+                      value={elderPhone}
+                      onChange={(e) => setElderPhone(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem] tabular-nums"
+                    />
+                  </label>
+                  <label className="sm:col-span-3 block text-[0.78rem] font-semibold">
+                    Condition / Diagnosis
+                    <input
+                      value={elderDiagnosis}
+                      onChange={(e) => setElderDiagnosis(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem]"
+                    />
+                  </label>
+                  <label className="sm:col-span-3 block text-[0.78rem] font-semibold">
+                    Medicines
+                    <input
+                      value={elderMeds}
+                      onChange={(e) => setElderMeds(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem]"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="submit"
+                    disabled={elderSaving}
+                    className="ui-btn ui-btn-primary"
+                  >
+                    {elderSaving && (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    )}
+                    Enroll &amp; Ring Handset
+                  </button>
+                  {elderSavedNote && (
+                    <span className="text-[0.82rem] font-medium text-[var(--ok-ink)]">
+                      {elderSavedNote}
+                    </span>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {/* Prefilled Patient Intake Form — ONLY on Chronic / Surgery */}
+            {activeTab === "chronic" && (
+              <form
+                onSubmit={(e) => void saveChronicIntake(e)}
+                className="fluid-card p-6 sm:p-7 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-[1.2rem] font-semibold tracking-[-0.015em]">
+                      Prefilled chronic / discharge intake
+                    </h2>
+                    <p className="text-[0.82rem] text-[var(--muted)]">
+                      Feeds live into the phone call and Gemini symptom
+                      extraction.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--surface-tint)] px-3 py-1 text-[0.72rem] font-semibold text-[var(--ink)]">
+                    Post-Discharge
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="sm:col-span-2 block text-[0.78rem] font-semibold">
+                    Patient name
+                    <input
+                      value={chronicName}
+                      onChange={(e) => setChronicName(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem]"
+                    />
+                  </label>
+                  <label className="block text-[0.78rem] font-semibold">
+                    Age
+                    <input
+                      type="number"
+                      value={chronicAge}
+                      onChange={(e) => setChronicAge(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem] tabular-nums"
+                    />
+                  </label>
+                  <label className="block text-[0.78rem] font-semibold">
+                    Village
+                    <input
+                      value={chronicVillage}
+                      onChange={(e) => setChronicVillage(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem]"
+                    />
+                  </label>
+                  <label className="sm:col-span-2 block text-[0.78rem] font-semibold">
+                    Phone number
+                    <input
+                      value={chronicPhone}
+                      onChange={(e) => setChronicPhone(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem] tabular-nums"
+                    />
+                  </label>
+                  <label className="sm:col-span-3 block text-[0.78rem] font-semibold">
+                    Diagnosis / Surgery
+                    <input
+                      value={chronicDiagnosis}
+                      onChange={(e) => setChronicDiagnosis(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem]"
+                    />
+                  </label>
+                  <label className="sm:col-span-3 block text-[0.78rem] font-semibold">
+                    Prescribed medicines
+                    <input
+                      value={chronicMeds}
+                      onChange={(e) => setChronicMeds(e.target.value)}
+                      className="ui-field mt-1 py-2 text-[0.88rem]"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="submit"
+                    disabled={chronicSaving}
+                    className="ui-btn ui-btn-primary"
+                  >
+                    {chronicSaving && (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    )}
+                    Save to Operations Desk
+                  </button>
+                  {chronicSavedNote && (
+                    <span className="text-[0.82rem] font-medium text-[var(--ok-ink)]">
+                      {chronicSavedNote}
+                    </span>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {/* Outcome / Live Gemini Extraction Card */}
+            <section className="fluid-card p-6 sm:p-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[1.2rem] font-semibold tracking-[-0.015em]">
+                  {activeTab === "elder"
+                    ? "Call outcome"
+                    : "Live Gemini extraction"}
+                </h2>
                 {latestExtraction && activeTab !== "elder" && (
                   <span
-                    className={`rounded-full px-3 py-1 text-[0.78rem] font-semibold ${triageBadgeClass(
+                    className={`rounded-full px-3 py-1 text-[0.74rem] font-semibold ${triageBadgeClass(
                       latestExtraction.triage
                     )}`}
                   >
                     {latestExtraction.triage} ·{" "}
-                    {latestExtraction.usedAi ? "Gemini AI" : "Rule fallback"}
+                    {latestExtraction.usedAi ? "Gemini AI" : "Fallback"}
                   </span>
                 )}
               </div>
 
               {activeTab === "elder" ? (
-                <div className="rounded-2xl bg-[var(--surface-tint)] p-5 text-[0.9375rem] space-y-2">
-                  {elderOutcome ? (
-                    <div className="flex items-start gap-2.5">
-                      <CheckCircle2 className="h-5 w-5 text-[var(--ok-ink)] shrink-0 mt-0.5" />
-                      <div>
-                        <p className="font-semibold">
-                          Language: {elderOutcome.lang.toUpperCase()}
-                        </p>
-                        <p className="text-[var(--muted)]">
-                          {elderOutcome.outcome}
-                        </p>
-                      </div>
+                elderOutcome ? (
+                  <div className="rounded-2xl bg-[var(--surface-tint)] p-4 flex items-start gap-2.5 text-[0.92rem]">
+                    <CheckCircle2 className="h-5 w-5 text-[var(--ok-ink)] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">
+                        Language: {elderOutcome.lang.toUpperCase()}
+                      </p>
+                      <p className="text-[var(--muted)]">
+                        {elderOutcome.outcome}
+                      </p>
                     </div>
-                  ) : (
-                    <p className="text-[var(--muted)]">
-                      Tap the green phone button on the keypad handset to start
-                      the ringing call and test <strong>1</strong> Telugu,{" "}
-                      <strong>2</strong> Hindi, or <strong>3</strong> English.
-                    </p>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <p className="text-[0.9rem] text-[var(--muted)]">
+                    Press <strong>Enroll &amp; Ring Handset</strong> (or the
+                    green phone button), pick <strong>1</strong> Telugu,{" "}
+                    <strong>2</strong> Hindi, or <strong>3</strong> English, and
+                    reply with keys 1, 2, or 3.
+                  </p>
+                )
               ) : latestExtraction ? (
-                <div className="space-y-4">
+                <div className="space-y-3.5">
                   <div className="rounded-2xl bg-[var(--bg)] p-4 text-[0.9rem]">
-                    <span className="text-[0.75rem] font-semibold uppercase tracking-wider text-[var(--muted)]">
-                      Transcribed speech
-                    </span>
+                    <p className="text-[0.72rem] uppercase tracking-wider font-semibold text-[var(--muted)]">
+                      Transcript
+                    </p>
                     <p className="mt-1 font-medium">
                       &ldquo;{latestExtraction.transcript}&rdquo;
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div className="rounded-2xl border border-[var(--hairline)] p-4 space-y-2">
-                      <div className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold">
+                      <p className="inline-flex items-center gap-1.5 text-[0.8rem] font-semibold">
                         <ShieldAlert className="h-4 w-4 text-[var(--accent)]" />
-                        Extracted Symptoms
-                      </div>
+                        Symptoms
+                      </p>
                       {latestExtraction.symptoms.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
-                          {latestExtraction.symptoms.map((sym) => (
+                          {latestExtraction.symptoms.map((s) => (
                             <span
-                              key={sym}
-                              className="rounded-full bg-[var(--warn-bg)] text-[var(--warn-ink)] px-2.5 py-1 text-[0.8rem] font-semibold"
+                              key={s}
+                              className="rounded-full bg-[var(--warn-bg)] text-[var(--warn-ink)] px-2.5 py-0.5 text-[0.78rem] font-semibold"
                             >
-                              {sym}
+                              {s}
                             </span>
                           ))}
                         </div>
                       ) : (
-                        <p className="text-[0.85rem] text-[var(--muted)]">
-                          No active symptoms reported.
+                        <p className="text-[0.82rem] text-[var(--muted)]">
+                          None reported
                         </p>
                       )}
                     </div>
 
                     <div className="rounded-2xl border border-[var(--hairline)] p-4 space-y-2">
-                      <div className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold">
+                      <p className="inline-flex items-center gap-1.5 text-[0.8rem] font-semibold">
                         <Pill className="h-4 w-4 text-[var(--accent)]" />
-                        Medication Details
-                      </div>
+                        Medications
+                      </p>
                       {latestExtraction.medications.length > 0 ? (
-                        <ul className="space-y-1.5">
+                        <ul className="space-y-1.5 text-[0.82rem]">
                           {latestExtraction.medications.map((m, i) => (
                             <li
                               key={`${m.name}-${i}`}
-                              className="flex flex-wrap items-center justify-between gap-2 text-[0.84rem]"
+                              className="flex items-center justify-between gap-2"
                             >
-                              <span className="font-medium">{m.name}</span>
+                              <span className="font-medium truncate">
+                                {m.name}
+                              </span>
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[0.72rem] font-semibold ${medBadgeClass(
+                                className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold shrink-0 ${medBadgeClass(
                                   m.status
                                 )}`}
                               >
@@ -457,103 +711,83 @@ export default function CallsDemoPage() {
                           ))}
                         </ul>
                       ) : (
-                        <p className="text-[0.85rem] text-[var(--muted)]">
-                          No medication updates mentioned.
+                        <p className="text-[0.82rem] text-[var(--muted)]">
+                          No updates
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="rounded-2xl bg-[var(--surface-tint)] p-4 text-[0.9rem] space-y-1">
-                    <p className="font-semibold">
-                      Clinical summary &amp; next step
-                    </p>
-                    <p>{latestExtraction.summary}</p>
-                    <p className="text-[var(--muted)] text-[0.85rem]">
-                      Action: {latestExtraction.recommendedAction}
+                  <div className="rounded-2xl bg-[var(--surface-tint)] p-4 text-[0.88rem] space-y-1">
+                    <p className="font-semibold">{latestExtraction.summary}</p>
+                    <p className="text-[var(--muted)] text-[0.82rem]">
+                      Next: {latestExtraction.recommendedAction}
                     </p>
                   </div>
                 </div>
               ) : (
-                <div className="rounded-2xl bg-[var(--surface-tint)] p-5 text-[0.9375rem] text-[var(--muted)] space-y-2">
-                  <p className="font-semibold text-[var(--ink)]">
-                    Active profile: {activeAndroidConfig.patientName} (
-                    {activeAndroidConfig.age}y · {activeAndroidConfig.villageArea})
-                  </p>
-                  <p>Context: {activeAndroidConfig.diagnosis}</p>
-                  <p>Medicines: {activeAndroidConfig.prescribedMeds}</p>
-                  <p className="pt-1">
-                    Record your voice inside the phone (or tap a sample phrase)
-                    to watch Gemini extract structured symptoms &amp; medication
-                    statuses here in real time.
-                  </p>
-                </div>
-              )}
-            </section>
-
-            {/* Recent Synced Voice Intakes Feed */}
-            <section className="clinical-dark-aura text-[var(--field-1-ink)] rounded-3xl p-6 sm:p-7 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-[1.25rem] font-semibold tracking-[-0.02em]">
-                  Synced to website ({syncedIntakes.length})
-                </h2>
-                <Link
-                  href="/central"
-                  className="text-[0.85rem] underline underline-offset-4 text-teal-100"
-                >
-                  View all in Operations
-                </Link>
-              </div>
-
-              {syncedIntakes.length === 0 ? (
-                <p className="text-[0.9rem] text-teal-100/80">
-                  No voice-extracted records saved yet. Speak on any of the 3
-                  Android phones and press <strong>End &amp; Sync</strong> (or
-                  report an urgent symptom) to see it land here immediately.
+                <p className="text-[0.9rem] text-[var(--muted)]">
+                  {activeTab === "agent"
+                    ? "Unlock or tap the green Phone icon on the dock → dial 155337 or 104 → press Call → tap Record or a sample phrase below the phone."
+                    : "Tap Answer on the phone → tap the circular Record button (or pick a sample phrase below the phone) → press the red End button to sync."}
                 </p>
-              ) : (
-                <ul className="space-y-3">
-                  {syncedIntakes.slice(0, 5).map((rec) => (
-                    <li
-                      key={rec.id}
-                      className="rounded-2xl bg-white/10 border border-white/12 p-4 text-[0.875rem] space-y-1.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">
-                          {rec.patient_name} · {rec.scenario} (
-                          {rec.language.toUpperCase()})
-                        </span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold ${triageBadgeClass(
-                            rec.triage
-                          )}`}
-                        >
-                          {rec.triage}
-                        </span>
-                      </div>
-                      <p className="text-teal-50/85">
-                        Symptoms:{" "}
-                        {rec.symptoms.length > 0
-                          ? rec.symptoms.join(", ")
-                          : "None"}
-                      </p>
-                      <p className="text-teal-50/85">
-                        Meds:{" "}
-                        {rec.medications.length > 0
-                          ? rec.medications
-                              .map((m) => `${m.name} (${m.status})`)
-                              .join(", ")
-                          : "None"}
-                      </p>
-                      <p className="text-[0.75rem] text-teal-100/70">
-                        {rec.summary} ·{" "}
-                        {new Date(rec.created_at).toLocaleTimeString()}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
               )}
             </section>
+
+            {/* Synced Intakes Feed */}
+            {activeTab !== "elder" && (
+              <section className="clinical-dark-aura text-[var(--field-1-ink)] rounded-3xl p-6 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[1.12rem] font-semibold">
+                    Synced to Operations ({syncedIntakes.length})
+                  </h2>
+                  <Link
+                    href="/central"
+                    className="text-[0.82rem] underline underline-offset-4 text-teal-200"
+                  >
+                    Open desk
+                  </Link>
+                </div>
+
+                {syncedIntakes.length === 0 ? (
+                  <p className="text-[0.85rem] text-teal-100/75">
+                    Voice call extractions appear here automatically when you
+                    end a call or report an urgent symptom.
+                  </p>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {syncedIntakes.slice(0, 4).map((rec) => (
+                      <li
+                        key={rec.id}
+                        className="rounded-2xl bg-white/10 border border-white/10 p-3.5 text-[0.84rem] space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">
+                            {rec.patient_name} ({rec.language.toUpperCase()})
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${triageBadgeClass(
+                              rec.triage
+                            )}`}
+                          >
+                            {rec.triage}
+                          </span>
+                        </div>
+                        <p className="text-teal-50/85">
+                          Symptoms:{" "}
+                          {rec.symptoms.length > 0
+                            ? rec.symptoms.join(", ")
+                            : "None"}
+                        </p>
+                        <p className="text-teal-50/80 text-[0.78rem]">
+                          {rec.summary}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
           </aside>
         </div>
       </main>

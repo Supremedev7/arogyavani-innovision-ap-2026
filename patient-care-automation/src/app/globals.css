@@ -293,31 +293,39 @@ body {
     animation: aura-float 19s ease-in-out infinite alternate-reverse;
   }
 
+  .beam-flow {
+    stroke-dasharray: 28 180;
+    animation: beam-travel 2.6s var(--ease-in-out) infinite;
+  }
+
+  .bento-float-a {
+    animation: micro-float-a 7s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+
+  .bento-float-b {
+    animation: micro-float-b 8.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+
+  .bento-float-c {
+    animation: micro-float-c 9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+
+  .progress-sweep {
+    transform-origin: left center;
+    transform-box: fill-box;
+    animation: progress-breathe 3.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+
+  .pipeline-node {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: node-fade-settle 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
   .svg-draw {
     stroke-dasharray: 420;
     stroke-dashoffset: 420;
     animation: stroke-draw 2.4s var(--ease-out) forwards;
-  }
-
-  .ecg-trace {
-    stroke-dasharray: 520;
-    stroke-dashoffset: 520;
-    animation: ecg-sweep 3.4s linear infinite;
-  }
-
-  .loop-dash {
-    stroke-dasharray: 10 12;
-    animation: dash-travel 2.8s linear infinite;
-  }
-
-  .pulse-ring {
-    transform-origin: center;
-    transform-box: fill-box;
-    animation: soft-ring 3s ease-out infinite;
-  }
-
-  .float-gentle {
-    animation: gentle-bob 6s ease-in-out infinite;
   }
 
   .wave-bar {
@@ -368,52 +376,71 @@ body {
   }
 }
 
-@keyframes stroke-draw {
+@keyframes beam-travel {
+  from {
+    stroke-dashoffset: 208;
+  }
   to {
     stroke-dashoffset: 0;
   }
 }
 
-@keyframes ecg-sweep {
-  0% {
-    stroke-dashoffset: 520;
-    opacity: 0.35;
-  }
-  20% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    stroke-dashoffset: -520;
-    opacity: 0.35;
-  }
-}
-
-@keyframes dash-travel {
-  to {
-    stroke-dashoffset: -44;
-  }
-}
-
-@keyframes soft-ring {
-  0% {
-    transform: scale(0.92);
-    opacity: 0.65;
-  }
-  100% {
-    transform: scale(1.55);
-    opacity: 0;
-  }
-}
-
-@keyframes gentle-bob {
+@keyframes micro-float-a {
   0%, 100% {
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translateY(-7px);
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes micro-float-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 3.5px, 0);
+  }
+}
+
+@keyframes micro-float-c {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes progress-breathe {
+  0% {
+    transform: scaleX(0.35);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.35);
+    opacity: 0.65;
+  }
+}
+
+@keyframes node-fade-settle {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes stroke-draw {
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
@@ -445,11 +472,13 @@ body {
   .tab-swap,
   .aura-blob,
   .aura-blob-slow,
+  .beam-flow,
+  .bento-float-a,
+  .bento-float-b,
+  .bento-float-c,
+  .progress-sweep,
+  .pipeline-node,
   .svg-draw,
-  .ecg-trace,
-  .loop-dash,
-  .pulse-ring,
-  .float-gentle,
   .wave-bar {
     opacity: 1 !important;
     transform: none !important;

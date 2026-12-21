@@ -240,26 +240,18 @@ export default function LiveCallPage() {
       <SiteHeader active="live-call" />
 
       <main className="flex-1 w-full max-w-[1320px] mx-auto px-6 sm:px-10 lg:px-12 pt-10 pb-16 space-y-10">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-[58ch] space-y-3">
-            <h1 className="text-[clamp(2.2rem,4vw,3.5rem)] leading-[1.02] tracking-[-0.03em] font-semibold">
-              Live phone call test
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="max-w-[54ch] space-y-1.5">
+            <h1 className="text-[clamp(2rem,3.6vw,3rem)] leading-[1.04] tracking-[-0.03em] font-semibold">
+              Live Call
             </h1>
-            <p className="text-[1.0625rem] leading-[1.58] text-[var(--muted)]">
-              Dial a real Twilio-verified phone number with your generated
-              Telugu audio prompts, press 1, 2, or 3 on the handset, and watch
-              feedback arrive here live. The browser simulator on{" "}
-              <Link
-                href="/keypad"
-                className="text-[var(--ink)] font-semibold underline underline-offset-4"
-              >
-                Voice Line
-              </Link>{" "}
-              stays untouched.
+            <p className="text-[1rem] leading-[1.55] text-[var(--muted)]">
+              Dial a real Twilio-verified phone number with trilingual audio (1
+              Telugu · 2 Hindi · 3 English) and watch keypad replies arrive live.
             </p>
           </div>
-          <Link href="/keypad" className="ui-btn ui-btn-subtle shrink-0">
-            Open demo keypad
+          <Link href="/demos" className="ui-btn ui-btn-subtle shrink-0">
+            Open Calls Demo
           </Link>
         </div>
 
@@ -313,9 +305,9 @@ export default function LiveCallPage() {
             <div className="fluid-card p-5 flex items-start gap-3">
               <CheckCircle2 className="h-5 w-5 shrink-0 mt-0.5 text-[var(--accent)]" />
               <div className="text-[0.875rem] leading-[1.4]">
-                <p className="font-semibold">9 Telugu WAV prompts</p>
+                <p className="font-semibold">28 WAV prompts</p>
                 <p className="text-[var(--muted)] mt-0.5">
-                  Served via Twilio Play on HTTPS
+                  Telugu · Hindi · English
                 </p>
               </div>
             </div>

@@ -212,16 +212,12 @@ export default function CentralDatabasePage() {
               and active 104 / 108 helpline transfers.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-4 shrink-0">
-            <Link href="/hospital" className="ui-btn ui-btn-primary">
-              Add patient record
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Link href="/demos" className="ui-btn ui-btn-primary">
+              Open Calls Demo
             </Link>
-            <Link
-              href="/keypad"
-              className="nav-link text-[0.9375rem] font-semibold"
-              style={{ textDecorationColor: "currentColor" }}
-            >
-              Open voice line
+            <Link href="/live-call" className="ui-btn ui-btn-subtle">
+              Test Live Call
             </Link>
           </div>
         </div>
@@ -306,8 +302,8 @@ export default function CentralDatabasePage() {
                     No patients are enrolled yet. Log a discharge or load a
                     sample intake record to start automated calls.
                   </p>
-                  <Link href="/hospital" className="ui-btn ui-btn-primary">
-                    Open patient intake
+                  <Link href="/demos" className="ui-btn ui-btn-primary">
+                    Open Calls Demo
                   </Link>
                 </div>
               ) : (
