@@ -40,7 +40,7 @@ import {
   Volume2,
   Wifi,
 } from "lucide-react";
-import { LANGUAGE_BCP47 } from "@/lib/audio";
+import { getAudioPath, LANGUAGE_BCP47, type PromptAudioKey } from "@/lib/audio";
 import type {
   ExtractedMedication,
   SupportedLanguage,
@@ -64,6 +64,8 @@ export interface AndroidPhoneConfig {
   deviceLabel: string;
   initialScreen: AndroidScreen;
   showOsScreens?: boolean;
+  allowMicRecording?: boolean;
+  openingAudioKey?: PromptAudioKey;
   callerName: string;
   callerSubtitle: string;
   callerNumber: string;
@@ -348,6 +350,35 @@ export function AndroidPhoneFrame({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
+  const wavAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopWavAudio = useCallback(() => {
+    if (wavAudioRef.current) {
+      wavAudioRef.current.pause();
+      wavAudioRef.current.currentTime = 0;
+      wavAudioRef.current = null;
+    }
+  }, []);
+
+  const playOpeningWav = useCallback(
+    (targetLang: SupportedLanguage, fallbackText: string) => {
+      stopWavAudio();
+      if (config.openingAudioKey && typeof window !== "undefined") {
+        const el = new Audio(getAudioPath(config.openingAudioKey, targetLang));
+        wavAudioRef.current = el;
+        el.onerror = () => {
+          wavAudioRef.current = null;
+          speakBrowserText(fallbackText, targetLang, false);
+        };
+        void el.play().catch(() => {
+          speakBrowserText(fallbackText, targetLang, false);
+        });
+      } else {
+        speakBrowserText(fallbackText, targetLang, false);
+      }
+    },
+    [config.openingAudioKey, stopWavAudio]
+  );
 
   useEffect(() => {
     const updateClock = () => {
@@ -397,6 +428,7 @@ export function AndroidPhoneFrame({
 
   useEffect(() => {
     return () => {
+      stopWavAudio();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -404,7 +436,7 @@ export function AndroidPhoneFrame({
         streamRef.current.getTracks().forEach((tr) => tr.stop());
       }
     };
-  }, []);
+  }, [stopWavAudio]);
 
   const stopMicStream = useCallback(() => {
     if (streamRef.current) {
@@ -432,10 +464,10 @@ export function AndroidPhoneFrame({
       ]);
       setScreen("ongoing");
       if (speaker) {
-        speakBrowserText(opening, lang, false);
+        playOpeningWav(lang, opening);
       }
     },
-    [config.callerNumber, config.openingLines, lang, speaker]
+    [config.callerNumber, config.openingLines, lang, playOpeningWav, speaker]
   );
 
   const sendToGemini = useCallback(
@@ -575,6 +607,7 @@ export function AndroidPhoneFrame({
       setRecording(false);
     }
     stopMicStream();
+    stopWavAudio();
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -1561,30 +1594,52 @@ export function AndroidPhoneFrame({
                   </div>
                 )}
 
-                {/* Exact Bottom Row: Record | Red End | Speaker */}
+                {/* Exact Bottom Row: Record (direct AI tab only) / Replay (demo WAV tabs) | Red End | Speaker */}
                 <div className="grid grid-cols-3 items-center px-1 pt-5">
-                  <button
-                    type="button"
-                    disabled={processing}
-                    onClick={() => void toggleRecording()}
-                    aria-label={recording ? "Stop recording and send to Gemini" : "Record voice audio"}
-                    className="flex flex-col items-center gap-2 cursor-pointer disabled:opacity-45"
-                  >
-                    <span
-                      className={`h-[44px] w-[44px] rounded-full flex items-center justify-center transition-all ${
+                  {config.allowMicRecording ? (
+                    <button
+                      type="button"
+                      disabled={processing}
+                      onClick={() => void toggleRecording()}
+                      aria-label={
                         recording
-                          ? "border-2 border-[#ff453a] bg-[#ff453a]/25 animate-pulse"
-                          : "border border-white/85"
-                      }`}
+                          ? "Stop recording and send to Gemini"
+                          : "Record voice audio"
+                      }
+                      className="flex flex-col items-center gap-2 cursor-pointer disabled:opacity-45"
                     >
-                      {recording && (
-                        <Square className="h-3.5 w-3.5 fill-[#ff453a] text-[#ff453a]" />
-                      )}
-                    </span>
-                    <span className="text-[11px] font-normal text-white/95">
-                      {recording ? "Stop" : "Record"}
-                    </span>
-                  </button>
+                      <span
+                        className={`h-[44px] w-[44px] rounded-full flex items-center justify-center transition-all ${
+                          recording
+                            ? "border-2 border-[#ff453a] bg-[#ff453a]/25 animate-pulse"
+                            : "border border-white/85"
+                        }`}
+                      >
+                        {recording && (
+                          <Square className="h-3.5 w-3.5 fill-[#ff453a] text-[#ff453a]" />
+                        )}
+                      </span>
+                      <span className="text-[11px] font-normal text-white/95">
+                        {recording ? "Stop" : "Record"}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        playOpeningWav(lang, config.openingLines[lang])
+                      }
+                      aria-label="Replay voice prompt"
+                      className="flex flex-col items-center gap-2 cursor-pointer"
+                    >
+                      <span className="h-[44px] w-[44px] rounded-full border border-white/85 flex items-center justify-center">
+                        <RotateCw className="h-4 w-4 text-white" strokeWidth={1.6} />
+                      </span>
+                      <span className="text-[11px] font-normal text-white/95">
+                        Replay
+                      </span>
+                    </button>
+                  )}
 
                   <div className="flex justify-center">
                     <button
@@ -1676,19 +1731,26 @@ export function AndroidPhoneFrame({
         </button>
       </div>
 
-      {/* External live voice & phrase helper when call is active */}
+      {/* External live response helper when call is active */}
       {screen === "ongoing" && (
         <div className="w-full max-w-[340px] rounded-2xl bg-white border border-[var(--hairline)] p-3.5 space-y-2.5 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[0.72rem] font-semibold text-[var(--ink)]">
-              Voice input → Gemini 2.5
+              {config.allowMicRecording
+                ? "Direct Gemini AI · Mic or text"
+                : "Gather reply → Gemini AI"}
             </span>
             <div className="inline-flex rounded-full overflow-hidden border border-[var(--hairline)] text-[0.65rem] font-semibold">
               {(["te", "hi", "en"] as SupportedLanguage[]).map((code) => (
                 <button
                   key={code}
                   type="button"
-                  onClick={() => setLang(code)}
+                  onClick={() => {
+                    setLang(code);
+                    if (config.openingAudioKey && speaker) {
+                      playOpeningWav(code, config.openingLines[code]);
+                    }
+                  }}
                   className={`px-2 py-0.5 uppercase cursor-pointer ${
                     lang === code
                       ? "bg-[var(--ink)] text-white"

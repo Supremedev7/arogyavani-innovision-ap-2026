@@ -65,6 +65,8 @@ const ROUTINE_CONFIG: AndroidPhoneConfig = {
   scenario: "ROUTINE_45DAY",
   deviceLabel: "Smartphone — 45-Day Preventive Health Check",
   initialScreen: "incoming",
+  allowMicRecording: false,
+  openingAudioKey: "daily_medicine",
   callerName: "ArogyaVani Care",
   callerSubtitle: "45-Day Health Check-In",
   callerNumber: "104",
@@ -99,6 +101,7 @@ const AGENT_CONFIG: AndroidPhoneConfig = {
   deviceLabel: "Smartphone — Dial Live Gemini AI Health Agent",
   initialScreen: "home1",
   showOsScreens: true,
+  allowMicRecording: true,
   callerName: "ArogyaVani AI",
   callerSubtitle: "24×7 Live Gemini Health Agent",
   callerNumber: "155337",
@@ -292,6 +295,8 @@ export default function CallsDemoPage() {
     scenario: "CHRONIC_RECOVERY",
     deviceLabel: "Smartphone — Chronic & Post-Surgery Recovery",
     initialScreen: "incoming",
+    allowMicRecording: false,
+    openingAudioKey: "post_discharge",
     callerName: "ArogyaVani Recovery",
     callerSubtitle: "Post-Surgery & Chronic Voice Check",
     callerNumber: "155337",
@@ -728,8 +733,8 @@ export default function CallsDemoPage() {
               ) : (
                 <p className="text-[0.9rem] text-[var(--muted)]">
                   {activeTab === "agent"
-                    ? "Unlock or tap the green Phone icon on the dock → dial 155337 or 104 → press Call → tap Record or a sample phrase below the phone."
-                    : "Tap Answer on the phone → tap the circular Record button (or pick a sample phrase below the phone) → press the red End button to sync."}
+                    ? "Unlock or tap the green Phone icon on the dock → dial 155337 or 104 → press Call → tap Record (direct live Gemini AI mic) or a sample phrase below the phone."
+                    : "Tap Answer to hear the real studio WAV prompt → pick a quick reply or type the response below the phone (no mic recording needed) → press End to sync."}
                 </p>
               )}
             </section>
