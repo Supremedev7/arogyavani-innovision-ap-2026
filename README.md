@@ -39,9 +39,9 @@ Today, follow-up breaks for three simple reasons:
 
 ## Explainer Video (1080p · English · Flat Editorial Motion Graphics)
 
-Watch the full **99-second, zero-AI-slop product explainer film** (`1920×1080`, `30fps`, `4.6 MB`, H.264) built with **Remotion 4 + Three.js** inside [`arogyavani-explainer/`](./arogyavani-explainer/) — covering the home-recovery gap, real Visakhapatnam Agency survey data, Project Sanjeevani (`G.O. No. 185`), our actual UI assembled in 3D, a matte 3D 2G keypad handset, 2-step safety escalation, and side-by-side AP Budget vs illustrative simulation graphs.
+Watch the full **119-second, zero-AI-slop product explainer film** (`1920×1080`, `30fps`, `9.4 MB`, H.264 + AAC English voiceover via `edge-tts` `en-US-AndrewNeural`) built with **Remotion 4 + Three.js** inside [`arogyavani-explainer/`](./arogyavani-explainer/) — covering the home-recovery gap, real Visakhapatnam Agency survey data, Project Sanjeevani (`G.O. No. 185`), our actual UI assembled in 3D, a matte 3D 2G keypad handset, 2-step safety escalation, and side-by-side AP Budget vs illustrative simulation graphs.
 
-- **[▶ Watch / Download `arogyavani-explainer-1080p30.mp4`](./docs/video/arogyavani-explainer-1080p30.mp4)** (`4.6 MB`)
+- **[▶ Watch / Download `arogyavani-explainer-1080p30.mp4`](./docs/video/arogyavani-explainer-1080p30.mp4)** (`9.4 MB` · with English narration & synced captions)
 - **v2 Modular 3D Reel (`ArogyaVaniReelV2`):** Full-frame kinetic behind-text typography, 7-piece live 3D website stitching, and procedural studio SFX (`sfx_whoosh`, `sfx_snap`, `sfx_tick`, `sfx_dtmf_1`, `sfx_dtmf_3`, `sfx_alert`, `sfx_chime`) inside `arogyavani-explainer/src/v2/`.
 
 ---
