@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PhoneCall } from "lucide-react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { SystemArchitectureBlueprint } from "@/components/SystemArchitectureBlueprint";
 import type { CentralState, PatientRecord } from "@/lib/types";
 
 function playAlertChime() {
@@ -682,6 +683,9 @@ export default function CentralDatabasePage() {
             </div>
           </aside>
         </div>
+
+        {/* Grounded Architecture, Financials, Tech Stack, Sanjeevani Alignment & Benefits */}
+        <SystemArchitectureBlueprint />
       </main>
 
       <SiteFooter />
