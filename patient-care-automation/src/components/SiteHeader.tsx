@@ -2,11 +2,19 @@ import Link from "next/link";
 import { BrandPulseMark } from "@/components/MedicalSvgs";
 
 interface SiteHeaderProps {
-  active?: "home" | "hospital" | "live-call" | "keypad" | "central" | "sanjeevani";
+  active?:
+    | "home"
+    | "hospital"
+    | "demos"
+    | "live-call"
+    | "keypad"
+    | "central"
+    | "sanjeevani";
 }
 
 const NAV_ITEMS = [
   { key: "home", href: "/", label: "Overview" },
+  { key: "demos", href: "/demos", label: "Calls Demo" },
   { key: "hospital", href: "/hospital", label: "CareX Intake" },
   { key: "live-call", href: "/live-call", label: "Live Call" },
   { key: "keypad", href: "/keypad", label: "Voice Line" },

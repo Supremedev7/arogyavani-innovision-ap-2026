@@ -9,6 +9,43 @@ export type PhoneStatus = "HAS_PHONE" | "NO_PHONE";
 
 export type TriageLevel = "NORMAL" | "MILD_ISSUE" | "CRITICAL";
 
+export type VoiceIntakeScenario =
+  | "CHRONIC_RECOVERY"
+  | "ROUTINE_45DAY"
+  | "AI_HELPLINE_AGENT";
+
+export interface ExtractedMedication {
+  name: string;
+  status: "TAKEN" | "MISSED" | "DELAYED" | "SIDE_EFFECT" | "NONE" | "UNCLEAR";
+  note?: string;
+}
+
+export interface VoiceDemoTurn {
+  role: "patient" | "agent";
+  text: string;
+  timestamp: string;
+}
+
+export interface VoiceIntakeRecord {
+  id: string;
+  scenario: VoiceIntakeScenario;
+  patient_name: string;
+  age: number;
+  village_area: string;
+  language: SupportedLanguage;
+  diagnosis?: string;
+  dialed_number?: string;
+  transcript: string;
+  symptoms: string[];
+  medications: ExtractedMedication[];
+  triage: TriageLevel;
+  summary: string;
+  recommended_action: string;
+  used_ai: boolean;
+  turns: VoiceDemoTurn[];
+  created_at: string;
+}
+
 export interface MedicineScheduleItem {
   name: string;
   timing: string;
@@ -143,6 +180,7 @@ export interface CentralState {
   checkInLogs: CheckInLog[];
   caretakerAlerts: CaretakerAlert[];
   helplineTransfers: HelplineTransfer[];
+  voiceIntakes?: VoiceIntakeRecord[];
   activeCall: ActiveCallSession | null;
   lastWebhookEvent?: WebhookDiagnostic | null;
   storageMode: "VERCEL_BLOB" | "FIRESTORE" | "LOCAL_STORE";

@@ -188,6 +188,7 @@ export default function CentralDatabasePage() {
   const checkInLogs = state?.checkInLogs ?? [];
   const caretakerAlerts = state?.caretakerAlerts ?? [];
   const helplineTransfers = state?.helplineTransfers ?? [];
+  const voiceIntakes = state?.voiceIntakes ?? [];
   const activeTransfers = helplineTransfers.filter(
     (t) => t.status === "ACTIVE_TRANSFER"
   );
@@ -472,6 +473,69 @@ export default function CentralDatabasePage() {
                 </div>
               )}
             </section>
+
+            {/* AI Voice-Extracted Symptoms & Medications (Touch Mobile Demos) */}
+            {voiceIntakes.length > 0 && (
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-[1.4rem] font-semibold tracking-[-0.015em]">
+                    Voice-extracted symptoms &amp; medications
+                  </h2>
+                  <Link
+                    href="/demos"
+                    className="text-[0.875rem] font-semibold underline underline-offset-4 text-[var(--accent)]"
+                  >
+                    Open Calls Demo
+                  </Link>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {voiceIntakes.slice(0, 6).map((vi) => (
+                    <article
+                      key={vi.id}
+                      className="fluid-card p-5 space-y-2.5 text-[0.9rem]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">
+                          {vi.patient_name} ({vi.age}y)
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[0.72rem] font-semibold ${
+                            vi.triage === "CRITICAL"
+                              ? "bg-[var(--crit-bg)] text-[var(--crit-ink)]"
+                              : vi.triage === "MILD_ISSUE"
+                                ? "bg-[var(--warn-bg)] text-[var(--warn-ink)]"
+                                : "bg-[var(--ok-bg)] text-[var(--ok-ink)]"
+                          }`}
+                        >
+                          {vi.triage} · {vi.language.toUpperCase()}
+                        </span>
+                      </div>
+                      <p className="text-[0.8rem] text-[var(--muted)]">
+                        {vi.scenario} ·{" "}
+                        {new Date(vi.created_at).toLocaleTimeString()}
+                      </p>
+                      <p>
+                        <span className="font-semibold">Symptoms:</span>{" "}
+                        {vi.symptoms.length > 0
+                          ? vi.symptoms.join(", ")
+                          : "None reported"}
+                      </p>
+                      <p>
+                        <span className="font-semibold">Medications:</span>{" "}
+                        {vi.medications.length > 0
+                          ? vi.medications
+                              .map((m) => `${m.name} (${m.status})`)
+                              .join(", ")
+                          : "None mentioned"}
+                      </p>
+                      <p className="text-[0.84rem] text-[var(--muted)]">
+                        {vi.summary}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* Recent Event Log */}
             {checkInLogs.length > 0 && (

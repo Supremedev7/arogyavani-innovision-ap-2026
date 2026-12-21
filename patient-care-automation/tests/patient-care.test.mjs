@@ -33,6 +33,9 @@ const triggerCheckinRoute = await jiti.import(
 const twimlCheckinRoute = await jiti.import(
   "../src/app/api/twiml/checkin/route.ts"
 );
+const voiceDemoRoute = await jiti.import(
+  "../src/app/api/voice-demo/route.ts"
+);
 
 const SAVED_ENV = {
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
@@ -882,6 +885,39 @@ describe("API routes end-to-end flows", () => {
     const fallbackXml = await fallbackLang.text();
     assert.ok(fallbackXml.includes("/audio/daily_medicine.wav"));
     assert.ok(!fallbackXml.includes("/audio/hi/"));
+
+    clearExternalEnv();
+  });
+
+  it("extracts symptoms and medications from /api/voice-demo and persists them to /api/state", async () => {
+    clearExternalEnv();
+    await store.resetCentralState();
+
+    const res = await voiceDemoRoute.POST(
+      makeJsonReq("https://example.test/api/voice-demo", {
+        mode: "extract",
+        scenario: "CHRONIC_RECOVERY",
+        language: "en",
+        patient_name: "Sri Venkata Ramana",
+        age: 59,
+        village_area: "Kakinada Rural",
+        prescribed_meds: "Amoxicillin 625mg, Paracetamol 650mg",
+        transcript: "I took Paracetamol but have high fever and wound pus",
+        finalize: true,
+      })
+    );
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.triage, "CRITICAL");
+    assert.ok(data.symptoms.length > 0);
+    assert.ok(data.medications.length > 0);
+    assert.ok(data.savedRecord?.id);
+
+    const state = await (await stateRoute.GET()).json();
+    assert.equal(state.voiceIntakes.length, 1);
+    assert.equal(state.voiceIntakes[0].patient_name, "Sri Venkata Ramana");
+    assert.equal(state.checkInLogs.length, 1);
+    assert.equal(state.caretakerAlerts.length, 1);
 
     clearExternalEnv();
   });

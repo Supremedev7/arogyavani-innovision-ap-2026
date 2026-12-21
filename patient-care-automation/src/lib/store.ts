@@ -11,6 +11,7 @@ import type {
   CheckInLog,
   HelplineTransfer,
   PatientRecord,
+  VoiceIntakeRecord,
   WebhookDiagnostic,
 } from "./types";
 
@@ -20,6 +21,7 @@ const MAX_LOGS = 100;
 const MAX_ALERTS = 100;
 const MAX_PATIENTS = 200;
 const MAX_TRANSFERS = 200;
+const MAX_VOICE_INTAKES = 100;
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random()
@@ -32,6 +34,7 @@ interface StorePayload {
   checkInLogs: CheckInLog[];
   caretakerAlerts: CaretakerAlert[];
   helplineTransfers: HelplineTransfer[];
+  voiceIntakes: VoiceIntakeRecord[];
   activeCall: ActiveCallSession | null;
   lastWebhookEvent?: WebhookDiagnostic | null;
   updatedAt: string;
@@ -47,6 +50,7 @@ function createInitialStore(): StorePayload {
     checkInLogs: [],
     caretakerAlerts: [],
     helplineTransfers: [],
+    voiceIntakes: [],
     activeCall: null,
     lastWebhookEvent: null,
     updatedAt: new Date().toISOString(),
@@ -70,6 +74,7 @@ function normalizeRemoteStore(remote: unknown): StorePayload | null {
     helplineTransfers: Array.isArray(data.helplineTransfers)
       ? data.helplineTransfers
       : [],
+    voiceIntakes: Array.isArray(data.voiceIntakes) ? data.voiceIntakes : [],
     activeCall: data.activeCall ?? null,
     lastWebhookEvent: data.lastWebhookEvent ?? null,
     updatedAt:
@@ -211,6 +216,7 @@ export async function mutateStore<T>(
   store.checkInLogs = store.checkInLogs.slice(0, MAX_LOGS);
   store.caretakerAlerts = store.caretakerAlerts.slice(0, MAX_ALERTS);
   store.helplineTransfers = store.helplineTransfers.slice(0, MAX_TRANSFERS);
+  store.voiceIntakes = (store.voiceIntakes ?? []).slice(0, MAX_VOICE_INTAKES);
   await saveStore(store);
   return result;
 }
@@ -223,6 +229,7 @@ export async function getCentralState(): Promise<CentralState> {
     checkInLogs: [...store.checkInLogs],
     caretakerAlerts: [...store.caretakerAlerts],
     helplineTransfers: [...store.helplineTransfers],
+    voiceIntakes: [...(store.voiceIntakes ?? [])],
     activeCall: store.activeCall ? { ...store.activeCall } : null,
     lastWebhookEvent: store.lastWebhookEvent
       ? { ...store.lastWebhookEvent }
@@ -230,6 +237,73 @@ export async function getCentralState(): Promise<CentralState> {
     updatedAt: store.updatedAt,
     storageMode,
   };
+}
+
+export async function saveVoiceIntakeRecord(
+  record: Omit<VoiceIntakeRecord, "id" | "created_at">
+): Promise<VoiceIntakeRecord> {
+  const now = new Date().toISOString();
+  const entry: VoiceIntakeRecord = {
+    ...record,
+    id: makeId("vi"),
+    created_at: now,
+  };
+  await mutateStore((store) => {
+    store.voiceIntakes = [entry, ...(store.voiceIntakes ?? [])].slice(
+      0,
+      MAX_VOICE_INTAKES
+    );
+    const track =
+      entry.scenario === "CHRONIC_RECOVERY"
+        ? "POST_DISCHARGE"
+        : entry.scenario === "AI_HELPLINE_AGENT"
+          ? "LONG_TERM_CANCER"
+          : "DAILY_MEDICINE";
+    const eventType =
+      entry.triage === "CRITICAL"
+        ? "HELPLINE_FORWARDED"
+        : entry.triage === "MILD_ISSUE"
+          ? "MILD_ISSUE"
+          : "NORMAL";
+    const symText =
+      entry.symptoms.length > 0 ? entry.symptoms.join(", ") : "None reported";
+    const medText =
+      entry.medications.length > 0
+        ? entry.medications.map((m) => `${m.name} (${m.status})`).join(", ")
+        : "No medicine updates";
+
+    store.checkInLogs.unshift({
+      id: makeId("log"),
+      patient_id: entry.id,
+      patient_name: entry.patient_name,
+      track,
+      event_type: eventType,
+      spoken_text: entry.transcript,
+      triage_level: entry.triage,
+      summary: `[${entry.scenario} · ${entry.language.toUpperCase()}] Symptoms: ${symText} · Meds: ${medText}`,
+      timestamp: now,
+    });
+
+    if (entry.triage === "CRITICAL" || entry.triage === "MILD_ISSUE") {
+      store.caretakerAlerts.unshift({
+        id: makeId("alert"),
+        patient_id: entry.id,
+        patient_name: entry.patient_name,
+        recipient_role:
+          entry.triage === "CRITICAL" ? "HEALTH_WORKER" : "CARETAKER",
+        recipient_phone: entry.dialed_number || "104 / 108",
+        channel: "SIMULATED_LOG",
+        severity: entry.triage === "CRITICAL" ? "RED" : "YELLOW",
+        title:
+          entry.triage === "CRITICAL"
+            ? `URGENT Voice Intake: ${symText}`
+            : `Voice Follow-Up Needed: ${entry.patient_name}`,
+        message: `${entry.summary} Next step: ${entry.recommended_action}`,
+        timestamp: now,
+      });
+    }
+  });
+  return entry;
 }
 
 export async function recordWebhookDiagnostic(
@@ -350,6 +424,7 @@ export async function appendHelplineTransfer(
   };
   store.helplineTransfers.unshift(entry);
   store.helplineTransfers = store.helplineTransfers.slice(0, MAX_TRANSFERS);
+  store.voiceIntakes = (store.voiceIntakes ?? []).slice(0, MAX_VOICE_INTAKES);
   await saveStore(store);
   return entry;
 }
