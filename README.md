@@ -2,280 +2,226 @@
 
 # ArogyaVani
 
-### Automated Voice-First Patient Care & Escalation Add-On for Andhra Pradesh's Project Sanjeevani
+### Trilingual Voice-First Patient Follow-Up & Escalation Prototype for Andhra Pradesh's Project Sanjeevani
 
-**No patient apps. No passwords. No typing. Just a friendly Telugu phone call that saves lives.**
+**No patient apps. No passwords. No typing. Just a Telugu, Hindi, or English phone call — from basic 2G keypads to live Gemini voice AI.**
 
-Built for **Innovision AP 2026** (*AI for Smarter Governance, Healthcare & Education*) by **Team SwarnaCare** (Srinivasa Institute of Engineering & Technology).
+Built for **Innovision AP 2026** (*AI for Smarter Governance, Healthcare & Education*) by **Team SwarnaCare**.
 
-[![Next.js 16](https://img.shields.io/badge/Next.js-16-063f46?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-0b6e72?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Gemini TTS & Triage](https://img.shields.io/badge/Gemini-2.5%20Flash%20%2B%203.8%20TTS-10a39a?style=flat-square)](https://aistudio.google.com/)
-[![Twilio Voice](https://img.shields.io/badge/Twilio-Voice%20%26%20SMS-063f46?style=flat-square&logo=twilio&logoColor=white)](https://www.twilio.com/)
+[![Next.js 16.5.1](https://img.shields.io/badge/Next.js-16.5.1-063f46?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![React 19.3.1](https://img.shields.io/badge/React-19.3.1-0b6e72?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
+[![TypeScript 5](https://img.shields.io/badge/TypeScript-5-0b6e72?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Gemini 2.5 Flash](https://img.shields.io/badge/Gemini-2.5%20Flash%20%2B%20TTS-10a39a?style=flat-square)](https://aistudio.google.com/)
+[![Twilio Voice 6.4.0](https://img.shields.io/badge/Twilio-Voice%206.4.0-063f46?style=flat-square&logo=twilio&logoColor=white)](https://www.twilio.com/)
 [![Live on Vercel](https://img.shields.io/badge/Live-Vercel%20Production-063f46?style=flat-square&logo=vercel&logoColor=white)](https://arogyavani-innovision-ap-2026.vercel.app)
-[![Tests](https://img.shields.io/badge/Tests-15%2F15%20Passing-115e38?style=flat-square)](#verification--testing)
+[![Tests](https://img.shields.io/badge/Tests-22%2F22%20Passing-115e38?style=flat-square)](#verification--testing)
 
-**[Live App](https://arogyavani-innovision-ap-2026.vercel.app)** · **[Explainer Video (1080p)](./docs/video/arogyavani-explainer-1080p30.mp4)** · **[Live Twilio Call Test](/live-call)** ([open](https://arogyavani-innovision-ap-2026.vercel.app/live-call)) · [Visual Tour](#-visual-tour) · [How It Works](#-how-the-closed-loop-works) · [AP Data & Graphs](#-andhra-pradesh-context--scale) · [Setup Guide](#-quick-start)
+**[Live App](https://arogyavani-innovision-ap-2026.vercel.app)** · **[Calls Demo](/demos)** · **[Live Twilio Call Test](/live-call)** · **[Operations & Blueprint](/central)** · [Explainer Video (1080p)](./docs/video/arogyavani-explainer-1080p30.mp4) · [Setup Guide](#-quick-start)
 
 </div>
 
 ---
 
-## In Plain Words: What Problem Does This Solve?
+## Navigation & Core Pages
 
-When an elderly villager, a post-surgery patient, a chemotherapy patient, or an expectant mother goes home from a hospital, recovery does **not** happen inside the hospital — it happens at home.
+The main navbar exposes **exactly 4 streamlined destinations** (additional legacy routes remain live directly for reference without cluttering navigation):
 
-Today, follow-up breaks for three simple reasons:
-
-| What happens in real life | Why it puts lives & money at risk | How **ArogyaVani** fixes it |
+| Navbar Item | Route | What It Does |
 | :--- | :--- | :--- |
-| Elderly and rural patients often use **basic keypad phones** (or **no phone at all**) | Smartphone apps, portals, and OTP logins leave them behind | Calls **any normal 2G keypad phone in Telugu** — press `1`, `2`, or `3`, or simply speak. No phone? Alerts go straight to the **family caretaker & ASHA/ANM worker**. |
-| Warning signs appear **between clinic visits** | A missed tablet, wound infection, or post-chemo fever turns into an emergency ICU bill | Runs **scheduled voice check-ins** automatically right after **Sanjeevani CareX** records a discharge. |
-| Running AI on every single phone call gets **very expensive** | Large cloud/LLM bills strain public health budgets | Uses **"Rules-First, Cached Voice, Exception-Only AI"**: pre-recorded Telugu prompts handle ~90% of calls at **₹0 AI cost**; Gemini runs only for open-ended speech. |
+| **Overview** | `/` | Focused product overview showing **only what is live**, Linear/Stripe/Vercel-style animated signal pipeline SVGs, and a live **Telugu / Hindi / English** WAV clip previewer. |
+| **Calls Demo** | `/demos` | Four interactive mobile simulations: **Elder Keypad** (2G, prefilled intake form), **Chronic / Surgery** (Touch phone + Gemini extraction, prefilled intake form), **45-Day Check** (Touch phone + Gemini extraction), and **Call AI Agent** (Lock / Control Center / Home 1 & 2 → Dialer → Live Gemini Health Agent). |
+| **Live Call** | `/live-call` | Production Twilio test console showing readiness cards (`Twilio Voice`, `HTTPS Webhook`, `28 WAV prompts`, `State storage`), trilingual audio previews, E.164 verified-phone dialer, live Twilio debugger error polling, and `1.4s` keypad feedback timeline. |
+| **Operations** | `/central` | Live operations desk polling every `1.5s` (patient roster, caretaker/ASHA updates, voice-extracted symptoms & medications, sticky `104 / 108` escalation desk) **plus** the interactive animated **5-phase Architecture Blueprint**, **grounded financials**, **exact tech stack**, **Project Sanjeevani alignment**, and **time/energy/HR savings**. |
 
-> **Important Positioning:** ArogyaVani is a **downstream extension** for **Andhra Pradesh's Project Sanjeevani (CareX / Tata DiNC)**. Patient records originate inside CareX — ArogyaVani turns those passive records into proactive Telugu voice outreach and returns every outcome to the care desk.
-
----
-
-## Explainer Video (1080p · English · Flat Editorial Motion Graphics)
-
-Watch the full **119-second, zero-AI-slop product explainer film** (`1920×1080`, `30fps`, `9.4 MB`, H.264 + AAC English voiceover via `edge-tts` `en-US-AndrewNeural`) built with **Remotion 4 + Three.js** inside [`arogyavani-explainer/`](./arogyavani-explainer/) — covering the home-recovery gap, real Visakhapatnam Agency survey data, Project Sanjeevani (`G.O. No. 185`), our actual UI assembled in 3D, a matte 3D 2G keypad handset, 2-step safety escalation, and side-by-side AP Budget vs illustrative simulation graphs.
-
-- **[▶ Watch / Download `arogyavani-explainer-1080p30.mp4`](./docs/video/arogyavani-explainer-1080p30.mp4)** (`9.4 MB` · with English narration & synced captions)
-- **v2 Modular 3D Reel (`ArogyaVaniReelV2`):** Full-frame kinetic behind-text typography, 7-piece live 3D website stitching, and procedural studio SFX (`sfx_whoosh`, `sfx_snap`, `sfx_tick`, `sfx_dtmf_1`, `sfx_dtmf_3`, `sfx_alert`, `sfx_chime`) inside `arogyavani-explainer/src/v2/`.
+*Secondary routes still accessible directly (unlinked from the main navbar):* `/hospital`, `/keypad`, and `/sanjeevani`.
 
 ---
 
-## Visual Tour
+## What Problem Does This Solve?
 
-Every screen below is a live route inside this repository, captured at `1440×900` (zero console errors, zero broken images).
+Recovery happens at home — not inside the hospital. Follow-up breaks down because elderly and rural patients rely on basic keypad phones (or share no personal phone at all), warning signs appear between visits, and running an LLM on every routine call is too expensive for public health budgets.
 
-### 1. Overview & Sanjeevani CareX Hero (`/`)
-Fluid clinical design with circular portrait collage of rural elders, an ANM nurse, an expectant mother, and an ASHA worker around animated orbital rings, paired with the animated stethoscope & Telugu voice-wave strip, closed-loop diagram, care tiers, and interactive Telugu track preview.
+| Challenge | How **ArogyaVani** Solves It |
+| :--- | :--- |
+| Seniors use **basic 2G keypad phones** or have **no phone** | Calls in **Telugu (`1`), Hindi (`2`), or English (`3`)** with simple `1 / 2 / 3` keypad replies. `NO_PHONE` records route directly to family caretakers and ASHA/ANM workers. |
+| Warning signs appear **between clinic visits** | Automated scheduled checks track daily medicines, post-surgery recovery, post-chemo side effects, and 45-day preventive wellness. |
+| **High AI cost** if LLMs run on every call | **Rules-First, Cached Voice, Exception-Only AI**: `28` pre-generated RIFF/WAVE prompts handle routine keypad calls at **₹0 runtime AI cost**; **Gemini 2.5 Flash** runs only on open-ended voice extraction. |
 
-![ArogyaVani Overview — Closed-loop care for Sanjeevani CareX](./docs/screenshots/01-overview.png)
-
-### 2. Project Sanjeevani Hub & Scheme Eligibility Finder (`/sanjeevani`)
-Disambiguates the three "Sanjeevani" initiatives active in Andhra Pradesh (`Project Sanjeevani`, `eSanjeevani`, `Bala Sanjeevani`), presents all **12 power-up add-ons** with category filtering, provides a deterministic **zero-AI AP scheme eligibility finder**, and lists official toll-free helplines.
-
-![Project Sanjeevani Add-On Hub & Disambiguation Table](./docs/screenshots/02-sanjeevani-hub.png)
-
-### 3. Sanjeevani CareX Intake Demo (`/hospital`)
-Simulates a discharge or treatment record uploaded from CareX. Includes custom intake fields, dynamic medicines & timings, `HAS_PHONE` / `NO_PHONE` routing toggle, **3 one-click sample discharge cases**, and a live **Matching AP Schemes** preview panel computed from age, card category, and track.
-
-![CareX Discharge Intake Demo & Matching AP Schemes](./docs/screenshots/03-carex-intake.png)
-
-### 4. Elder 2G Voice Line Simulator (`/keypad`)
-Interactive keypad handset simulator that rings on incoming automated calls, plays the **real pre-generated Gemini Telugu `.wav` prompts**, responds to `1` / `2` / `3` DTMF keys, and accepts spoken or typed Telugu/English symptoms for negation-aware triage.
-
-![Elder 2G Keypad Handset & Spoken Telugu Triage](./docs/screenshots/04-voice-line.png)
-
-### 5. Care Operations Desk (`/central`)
-Live dashboard polling every `1.5s` with summary KPIs, enrolled patient roster (`Call again` button), color-coded **Caretaker & ASHA updates** (including 1-tap `Confirm patient OK` / `Report issue` for `NO_PHONE` handoffs), check-in event log, and the sticky **104 / 108 Escalation Desk**.
-
-![Care Operations Desk & 104/108 Escalation Panel](./docs/screenshots/05-operations-desk.png)
-
-### 6. Live Real-Phone Twilio Call Test (`/live-call`)
-Dedicated production test console (`https://arogyavani-innovision-ap-2026.vercel.app/live-call`) displaying environment readiness (Twilio Voice, HTTPS callback URL, 9 Telugu WAV prompts, and **Vercel Blob** persistent state), audio preview buttons, an E.164 dial form for verified phones, exact Twilio SID / error code feedback, and a `1.4s` live keypad callback timeline while keeping `/keypad` untouched.
+> **Positioning:** ArogyaVani is a **downstream extension** for **Andhra Pradesh's Project Sanjeevani (CareX / Tata DiNC)**. Patient discharge records originate inside CareX; ArogyaVani turns passive records into automated voice outreach and syncs every outcome back to Operations.
 
 ---
 
-## How the Closed Loop Works
+## High-Level Architecture (5 Animated Phases)
 
-### End-to-End CareX → Voice → Rescue Architecture
+Visualized interactively inside **`/central`** (`SystemArchitectureBlueprint.tsx`) with click-to-inspect nodes and auto-play progression:
 
 ```mermaid
 flowchart LR
-    A["Sanjeevani CareX<br/>(Hospital / PHC Discharge)"] --> B["ArogyaVani Engine<br/>(Rules-First Dispatcher)"]
-    B -->|"HAS_PHONE"| C["Automated Telugu Voice Call<br/>(Pre-recorded WAV + Twilio Play)"]
-    B -->|"NO_PHONE"| D["Caretaker & ASHA/ANM<br/>(1-Tap OK / ISSUE Handoff)"]
-    C -->|"Key 1 · Taken / Fine"| E["Green Update<br/>Logged in Care Desk"]
-    C -->|"Key 2 · Missed / Mild"| F["Yellow Alert<br/>Family Follow-Up"]
-    C -->|"Key 3 or Critical Speech"| G["2-Step Telugu Safety Check"]
-    G -->|"Key 2 · Cancel"| E
-    G -->|"Key 1 · Confirmed"| H["Live Warm Transfer<br/>104 / 108 Escalation Desk"]
-    D --> E
-    F --> E
-    H --> E
+    P1["1. Intake Trigger<br/>POST /api/hospital-entry<br/>(Zod + NO_PHONE check)"]
+    P2["2. Outbound Call<br/>POST /api/twiml/checkin<br/>(lang_menu.wav · 1 TE / 2 HI / 3 EN)"]
+    P3["3. Patient Input<br/>2G DTMF (1/2/3)<br/>or Touch Mic (MediaRecorder)"]
+    P4["4. Triage & AI<br/>Rules (₹0 AI) or<br/>Gemini 2.5 Flash JSON"]
+    P5["5. Sync & Escalate<br/>Vercel Blob → /central<br/>2-Step 104/108 Transfer"]
+
+    P1 --> P2 --> P3 --> P4 --> P5
 ```
 
-### Safe 2-Step Emergency Escalation (Prevents False Alarms)
+### Safe 2-Step Emergency Escalation (`3 → 1` / `3 → 2`)
 
 ```mermaid
 sequenceDiagram
-    participant P as Patient (2G Keypad)
-    participant A as ArogyaVani (/api/handle-key)
+    participant P as Patient Handset
+    participant T as Twilio Webhook (/api/handle-key)
     participant AI as Rules + Gemini 2.5 Flash
-    participant D as Care Desk & 104/108
+    participant D as Operations Desk & 104/108
 
-    A->>P: Play Telugu track prompt (local WAV via Play)
-    P->>A: Press 3 or speak "చలి జ్వరం" / "chest pain"
-    A->>AI: Negation-aware check ("no fever" != CRITICAL)
-    AI-->>A: Triage = CRITICAL (saved in pending_symptom)
-    A->>P: Ask 2-step Telugu confirmation (?step=confirm)
-    alt False alarm (caller presses 2)
-        P->>A: Digits = 2
-        A->>P: Play cancel_false_alarm.wav
-        A->>D: Log FALSE_ALARM_CANCELLED (no helpline transfer)
-    else Confirmed emergency (caller presses 1)
-        P->>A: Digits = 1
-        A->>P: Play helpline_bridge.wav & Dial HELPLINE_PHONE
-        A->>D: Create ACTIVE_TRANSFER with diagnosis & medicines
-        A->>D: Send urgent RED caretaker alert
+    T->>P: Play lang_menu.wav (1 TE · 2 HI · 3 EN)
+    P->>T: Press 1, 2, or 3 (language)
+    T->>P: Play localized track prompt WAV
+    P->>T: Press 3 or report critical symptom
+    T->>AI: Negation-aware check ("no fever" ≠ CRITICAL)
+    AI-->>T: CRITICAL (stores pending_symptom)
+    T->>P: Play confirm_critical.wav (?step=confirm)
+    alt False alarm (press 2)
+        P->>T: Digits = 2
+        T->>P: Play cancel_false_alarm.wav
+        T->>D: Log FALSE_ALARM_CANCELLED
+    else Confirmed urgent (press 1)
+        P->>T: Digits = 1
+        T->>P: Play helpline_bridge.wav + optional <Dial>
+        T->>D: Create ACTIVE_TRANSFER + RED alert
     end
 ```
 
-### Why Costs Stay Ultra-Low: The 3-Layer Cost Funnel
+### Twilio Webhook & Trial-Account Hardening
 
-```mermaid
-flowchart LR
-    T["Incoming Check-In Traffic"] --> L1["Layer 1: Deterministic Engine<br/>(Keypad 1/2/3, negation rules, eligibility)<br/>Cost: ₹0 per call"]
-    L1 -->|"~90% routine replies"| W["Cached Telugu Audio Files<br/>(9 WAV clips generated once)<br/>Cost: ₹0 TTS per call"]
-    L1 -->|"~5-10% free-form speech"| L2["Layer 2: Gemini 2.5 Flash<br/>(Structured JSON triage only when needed)"]
-    L2 -->|"Confirmed critical"| L3["Layer 3: Human Escalation<br/>(155337 / 104 / 108 / 14416)"]
-```
+Live real-phone calls were validated end to end on Vercel production with the following safeguards:
+- Uses **`url:` webhook** (`POST /api/twiml/checkin`) instead of inline `twiml:` (required for Twilio trial accounts).
+- Supports **`X-Twilio-Webhooks-Signature-Settings`** (`HMAC_SHA1` and `HMAC_SHA256` via `twilio@6.4.0`).
+- Verifies unsigned Twilio Voice outbound webhooks strictly when **`X-Twilio-Signature` is absent** by matching `AccountSid === TWILIO_ACCOUNT_SID` plus the active 128-bit `twilio_call_sid` (forged signatures **always** return `403`; `twilio_call_sid` is redacted from public `/api/state` payloads).
+- Serves **28 clean RIFF/WAVE files** (`fmt ` + `data` chunks only, trailing `C2PA` metadata stripped) with explicit `Content-Type: audio/wav` headers in `next.config.ts`.
 
 ---
 
-## Andhra Pradesh Context & Scale
+## Mobile Simulations (`/demos`)
 
-All state figures below reflect the **December 17, 2026** public healthcare briefings compiled for this project (never invented projections).
+Built for maximum realism with clean separation between device glass and external demo controls:
 
-### FY 2026–27 AP Medical, Health & Family Welfare Budget (`₹19,306 cr` Gross)
+- **2G Elder Keypad (`ElderKeypadPhone.tsx`):** Clean graphite keypad phone with backlit LCD, DTMF tones, real trilingual WAV playback (`1 TE · 2 HI · 3 EN`), and a **prefilled editable intake form** right beside the handset (`Enroll & Ring Handset` dispatches straight to `/api/hospital-entry`).
+- **Touch OS & Call Screens (`AndroidPhoneFrame.tsx`):**
+  - **OS Screens:** Lock Screen (live date/time, flashlight/camera buttons), frosted Control Center (connectivity quad, media tile, Focus pill, interactive Brightness/Volume sliders), Home Screen Page 1 (Weather + Calendar widgets, 4×4 app grid, `Search` pill, 4-icon dock), and Home Screen Page 2 (full 4×5 app grid).
+  - **Dialer Screen:** Brushed metallic silver rim, dark charcoal UI (`#1a1a1c`), centered formatted number (`12 34 5678` spacing), 5-tab bar (`Favorites`, `Recents`, active green `Keypad`, `Contacts`, `Voice mail`), 3×4 circular gray keypad, bottom Add Contact / green Call / Backspace row — **zero extra chips on the dialer glass**.
+  - **Calling / Ongoing Call Screen:** Blue `Calling...` → live `MM:SS` timer, white circular silhouette avatar, caller name, 3×2 outline grid (`Mute`, `Keypad`, `Reminder`, `Video call`, `Add call`, `Contacts`), bottom row with circular **`Record`** (`MediaRecorder` mic → Gemini 2.5 Flash), red **End** (syncs to Operations), and **`Speaker`**.
+- **Prefilled Intake Scope:** Prefilled intake forms appear **only** on **Elder Keypad** and **Chronic / Surgery**. **45-Day Check** and **Call AI Agent** open directly into their call/OS experiences.
 
-```mermaid
-xychart-beta
-    title "AP FY 2026-27 Health Department Budget Split (₹ Crore)"
-    x-axis ["Medical Edu", "Health & FW", "Public Health", "Secondary Health", "AYUSH"]
-    y-axis "₹ Crore" 0 --> 10000
-    bar [9381, 5352, 2583, 1549, 385]
-```
+---
 
-### Project Sanjeevani 5-Year Core Funding Expansion (G.O. No. 185, Dec 2026)
+## Trilingual Pre-Generated Audio (`public/audio/` — 28 Clean WAVs)
 
-```mermaid
-xychart-beta
-    title "Project Sanjeevani 5-Year Sanctioned Funding (₹ Crore)"
-    x-axis ["Original PHC-Only", "Revised Core (State+NHM)", "Revised Core State Share", "Secondary HMIS Add-On", "Total Explicit Sanction"]
-    y-axis "₹ Crore" 0 --> 460
-    bar [371, 415.36, 325.71, 17.99, 433.35]
-```
+All audio clips are 24 kHz mono 16-bit PCM RIFF/WAVE (`fmt ` + `data` only, `C2PA`-stripped) generated via `scripts/generate-audio.mjs` (supports parallel multi-key workers with auto-failover and `gemini-3.1-flash-tts-preview` fallback):
 
-> **Note:** G.O. No. 185 explicitly excludes variable future costs for AI agents, LLMs, APIs, and cloud compute — which is **exact reason #1** ArogyaVani uses cached Telugu audio and deterministic rules first instead of running an LLM on every call.
+- **Shared Opening Menu (1 file):** `public/audio/lang_menu.wav` (`1` Telugu · `2` Hindi · `3` English)
+- **Telugu (9 files):** `public/audio/*.wav`
+- **Hindi (9 files):** `public/audio/hi/*.wav`
+- **English (9 files):** `public/audio/en/*.wav`
 
-### Key Verified Andhra Pradesh Scale Numbers
+Tracks per language: `daily_medicine`, `post_discharge`, `long_term_cancer`, `confirm_critical`, `helpline_bridge`, `cancel_false_alarm`, `normal_ok`, `mild_issue`, `no_answer`.
 
-| Metric | Figure (Dec 2026) | Why It Matters to ArogyaVani |
+---
+
+## Financials & Unit Economics (Grounded)
+
+Displayed live on **`/central`**, clearly separating verified repo architecture from indicative public developer rates:
+
+| Layer | Cost Basis | Notes |
 | :--- | :--- | :--- |
-| **PHCs & UPHCs in Sanjeevani trial** | `1,800` across `28` districts | Launch point for automated post-visit voice outreach |
-| **Ayushman Arogya Mandirs / VHCs** | `11,873` (`10,032+` VHCs) | Local ASHA/ANM network for `NO_PHONE` fallback visits |
-| **Free village blood tests** | `41` tests (104 vans + PHCs) | Feeds early CKD/CKDu, anaemia, and liver risk tracking |
-| **Apps unified inside CareX** | `60` (`29` state + `31` central) | Single upstream source of truth for follow-up |
-| **Target ABHA-linked EHR residents** | `~5 crore` (`5.10 cr` ABHA IDs) | Reachable without forcing seniors onto smartphones |
-| **NCD 4.0 screened adults** | `2.86 crore` (`12.23L` new HTN, `11.58L` new DM) | Huge chronic cohort needing low-cost follow-up |
-| **Dr. NTR Vaidya Seva budget (FY 26–27)** | `₹4,000 crore` (`3,257` procedures) | Huge leverage for 48-hour anti-fraud/OOP voice checks |
-| **NTR Vaidya Seva disclosed arrears (Apr 26)** | `₹3,746.68 crore` | Verified patient calls speed honest hospital payouts |
+| **Keypad Audio AI** | **₹0 / call** | All `28` TE/HI/EN WAV clips are pre-generated static assets served from CDN. |
+| **Gemini 2.5 Flash** *(indicative paid tier)* | `\$0.30` / 1M input · `\$2.50` / 1M output tokens | Used **only** for touch-phone voice extraction (`~₹0.02–0.15/call` est.); Free Tier covers demos. |
+| **Twilio Outbound Voice** *(demo PSTN, indicative)* | `~\$0.0496/min` (India mobile) + `~\$1.15–\$3.50/mo` sender number | Demo uses international Twilio route to India; **state-scale lever** is domestic SIP/PRI inside Tata DiNC (`155337`), contract rate TBD. |
+| **Hosting & Storage** | Minimal fixed overhead | Vercel serverless hosting + private **Vercel Blob** (`arogyavani/state.json`); optional Firestore or local temp JSON fallback. |
 
 ---
 
-## Complete Feature Matrix: Live Today vs Planned Add-Ons
+## Project Sanjeevani Alignment & Operational Benefits
 
-### Live & Verified in This Repository Right Now
+All Andhra Pradesh figures reflect the **December 2026** public briefings stored inside `src/data/sanjeevani.ts`:
+- **`1,800`** PHCs & UPHCs in the Dec 10, 2026 statewide trial across **`28`** districts (formal launch scheduled Jan 23, 2027 in Kakinada)
+- **`41`** free village blood tests connected into screening workflows
+- **`60`** state and central health portals unified inside CareX
+- **`5 cr`** target ABHA-linked longitudinal EHR residents
 
-- **CareX Discharge Intake (`/hospital`)** — Custom form, dynamic medicine schedule, `HAS_PHONE` / `NO_PHONE` routing, 3 one-click sample cases (`Daily Medicine`, `Post-Discharge No-Phone`, `Post-Chemo Cancer`), and live deterministic **Matching AP Schemes** preview.
-- **Automated Telugu Voice Calls & 2G Simulator (`/keypad`)** — Rings automatically on intake, plays **9 pre-generated Gemini Telugu `.wav` prompts** (zero runtime TTS cost), DTMF `1` / `2` / `3` handling, spoken Telugu mic/text triage, and replay button.
-- **Negation-Aware Clinical Triage (`src/lib/gemini.ts`)** — Clause-scoped rules ensure `"no fever"` / `"జ్వరం లేదు"` do **not** falsely escalate, `"not ok"` / `"వేసుకోలేదు"` do **not** match `NORMAL`, while persistent phrases like `"వాంతులు ఆగడం లేదు"` stay `CRITICAL`. Untrusted speech is delimited inside `<patient_utterance>` tags before Gemini 2.5 Flash calls.
-- **2-Step Safe Helpline Escalation (`/api/handle-key`)** — Uses `?step=confirm` callback so `3 → 2` cleanly cancels false alarms (`FALSE_ALARM_CANCELLED`) while `3 → 1` preserves `pending_symptom` and warm-transfers via Twilio `<Dial>`. Includes Twilio webhook signature verification (`twilio.validateRequest`) and XML escaping.
-- **No-Phone Caretaker & ASHA/ANM Fallback** — Skips patient dialing when marked `NO_PHONE` and sends handoff alerts with 1-tap `Confirm patient OK` / `Report issue` actions in `/central`.
-- **Care Operations Desk (`/central`)** — Real-time `1.5s` sync, KPI summary strip, patient roster with `Call again`, caretaker/ASHA feed, check-in log, and sticky `104 / 108` Escalation Desk.
-- **Project Sanjeevani Add-On Hub (`/sanjeevani`)** — Disambiguation table, filterable showcase of all 12 power-up add-ons, interactive deterministic **Scheme Eligibility Finder**, and verified AP helpline directory.
-- **Live Real-Phone Test Page (`/live-call`)** — E.164 dial form with Twilio readiness cards, real error code reporting, Telugu `.wav` preview, and live `1.4s` DTMF feedback timeline alongside the untouched `/keypad` simulator.
-- **Persistent Serverless Store (`src/lib/store.ts`)** — Uses **Private Vercel Blob** (`arogyavani/state.json`, `useCache: false`, `allowOverwrite: true`) when `BLOB_READ_WRITE_TOKEN` is present so outbound calls and Twilio callbacks share state across serverless instances; falls back cleanly to Firebase Firestore or atomic local `/tmp` JSON with array caps (`100` logs/alerts, `200` patients/transfers).
+**Time, Energy & Human Resource Savings:**
+- **Time:** Automated parallel calls replace repetitive manual dialing, hold times, and spreadsheet entry; structured `symptoms[]` and `medications[]` land directly on `/central`.
+- **Human Resources:** Routine `Key 1` replies close automatically — nurse, ANM, ASHA, and `104/108` doctor time focuses strictly on `MILD_ISSUE`, `CRITICAL` (`3 → 1`), and `NO_PHONE` cases.
+- **Energy & Travel:** Remote voice follow-up reduces unnecessary PHC trips, fuel spend, lost daily wages, and paper registers.
+- **Patient Safety:** Zero app/login barrier for elders, trilingual spoken access, and 2-step confirmation before escalating to `104/108`.
 
-### Planned Sanjeevani Power-Up Add-Ons (Roadmap — Displayed in `/sanjeevani`)
-
-1. **15-second spoken Telugu DPDP consent receipt** (with one-call revocation via `155337`)
-2. **41-test deterministic risk interceptor** (`eGFR` / `ACR` for CKD & Uddanam CKDu, `FIB-4` liver score, youth 18–39 NCD tracks, repeat `Hb` for anaemia)
-3. **7-day cancer biopsy SLA clock + HPV school/PHC reminders**
-4. **Mandal outbreak, heat-stress & TB household contact radar**
-5. **Zero-leak AP scheme benefit stacker** (automated desk checklist for Vay Vandana 70+, Aarogya Aasara, Nikshay Poshan, NTR Bharosa)
-6. **Generic-first medicine shield** (`e-Aushadhi` → `316` Jan Aushadhi Kendras → `18` GMC AMRIT pharmacies)
-7. **48-hour post-discharge proof-of-care & OOP anti-fraud call**
-8. **90-day earned refill packs** for controlled chronic patients
-9. **Offline-first tribal Agency pack** across 7 ITDAs & 111 Birth Waiting Homes (Koya/Savara/Lambadi prompts)
-10. **Top-10 daily ASHA action list + PHQ-2 → Tele-MANAS `14416` mental health handoff**
+**Live in Prototype vs. Planned Sanjeevani Extensions:**
+- **Live today:** Trilingual 2G voice loop, Twilio real-phone webhook pipeline, Android AI voice symptom/medication extraction, no-phone caretaker & ASHA queue, 2-step `104/108` transfer desk.
+- **Planned (not yet coded):** 41-test deterministic risk radar (`eGFR`, `ACR`, `FIB-4`, `Hb`), 15s spoken Telugu DPDP consent receipt, 48-hour post-discharge proof-of-care check, 90-day earned refill packs, offline tribal ITDA sync, and PHQ-2 → Tele-MANAS (`14416`) handoff.
 
 ---
 
-## Pre-Generated Telugu Voice Prompts (`public/audio/`)
+## Exact Tech Stack (from `package.json`)
 
-Generated once using **Gemini 3.8 Flash TTS** (`gemini-3.8-flash-tts`, `npm run audio:generate`) — `4.4 MB` total, played locally in `/keypad` and `/`, and served via Twilio `<Play>` on HTTPS deployments:
-
-| File | Size | Purpose |
-| :--- | ---: | :--- |
-| `daily_medicine.wav` | `769 KB` | Morning & night pill adherence check-in |
-| `post_discharge.wav` | `932 KB` | Post-surgery recovery & side-effect check-in |
-| `long_term_cancer.wav` | `923 KB` | Post-chemotherapy fever, chills & vomiting watch |
-| `confirm_critical.wav` | `362 KB` | 2-step safety confirmation (`1` = connect, `2` = cancel) |
-| `helpline_bridge.wav` | `354 KB` | Warm-transfer message before `<Dial>` to `104 / 108` |
-| `cancel_false_alarm.wav` | `224 KB` | Polite cancellation confirmation after pressing `2` |
-| `normal_ok.wav` | `326 KB` | Reassurance message when patient presses `1` |
-| `mild_issue.wav` | `345 KB` | Caretaker follow-up notice when patient presses `2` |
-| `no_answer.wav` | `156 KB` | Retry notice when no keypad or speech reply arrives |
-
----
-
-## Tech Stack
-
-- **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript 5
-- **Styling & Typography:** Tailwind CSS v4, `STIX Two Text` + `Noto Sans Telugu` (`next/font/google`), Lucide Icons, custom animated inline SVGs
-- **Validation:** Zod 4 on every API route
-- **AI & Voice:** `@google/genai` — Gemini 2.5 Flash (structured JSON symptom triage) & Gemini 3.8 Flash TTS (`scripts/generate-telugu-audio.mjs`), plus optional Sarvam AI (`bulbul:v2`) and Web Speech API fallbacks
-- **Telephony:** Twilio SDK (`<Play>`, `<Gather>`, `<Dial>`, signature validation) + built-in `/keypad` simulator
-- **Database:** Private **Vercel Blob** (`@vercel/blob`) in production, with Firebase Firestore and atomic local `/tmp` JSON fallbacks
-- **Testing:** Node built-in test runner (`node:test`) with `jiti`
+- **Framework & UI:** `Next.js 16.5.1` (App Router, Turbopack), `React 19.3.1`, `TypeScript 5`, `Tailwind CSS 4.3.3`, `Lucide React 1.89.0`
+- **Voice & Telephony:** `twilio ^6.4.0` (TwiML webhooks, `HMAC_SHA1`/`HMAC_SHA256` validation), `28` clean RIFF/WAVE prompts, browser `MediaRecorder`
+- **AI & Validation:** `@google/genai ^2.32.0` (`gemini-2.5-flash` extraction + parallel multi-key TTS generator), `zod ^4.6.7`, deterministic negation-aware rules (`TE / HI / EN`)
+- **Storage:** `@vercel/blob ^2.9.0` (private shared cloud state), `firebase ^13.4.0` (optional Firestore adapter), `os.tmpdir()` local JSON fallback
+- **Testing & Quality:** `node:test` (`22/22` passing) + `jiti`, `eslint ^10`, `eslint-config-next 16.5.1`
 
 ---
 
 ## Project Structure
 
 ```text
-Hackathon/
-├── ArogyaVani_Innovision_AP_2026.pptx    # Pitch deck
-├── docs/screenshots/                      # Fresh 1440×900 README screenshots
+arogyavani/
 ├── README.md
+├── docs/                                   # Screenshots, video & planning docs
 └── patient-care-automation/
     ├── scripts/
-    │   └── generate-telugu-audio.mjs      # Generates 9 Telugu WAV files via Gemini TTS
+    │   ├── generate-audio.mjs              # Parallel multi-key TE/HI/EN WAV generator
+    │   └── generate-telugu-audio.mjs       # Legacy single-language Telugu generator
     ├── public/
-    │   ├── audio/                         # 9 pre-generated Telugu WAV prompts (4.4 MB)
-    │   └── images/                        # 7 documentary Andhra Pradesh editorial images
+    │   ├── audio/                          # 28 clean RIFF/WAVE files (menu + te/ + hi/ + en/)
+    │   └── images/                         # Editorial Andhra Pradesh photography
     ├── src/
     │   ├── app/
-    │   │   ├── page.tsx                   # Overview, bubble collage, CareX loop & care tiers
-    │   │   ├── sanjeevani/page.tsx        # Sanjeevani hub, disambiguation & scheme finder
-    │   │   ├── hospital/page.tsx          # CareX discharge intake demo
-    │   │   ├── keypad/page.tsx            # 2G keypad handset simulator
-    │   │   ├── live-call/page.tsx         # Real-phone Twilio test & live callback monitor
-    │   │   ├── central/page.tsx           # Care operations desk & 104/108 panel
+    │   │   ├── page.tsx                    # Overview (only live features + modern SVG beams)
+    │   │   ├── demos/page.tsx              # 4 mobile demos + prefilled Elder & Chronic intakes
+    │   │   ├── live-call/page.tsx          # Real Twilio call test & debugger console
+    │   │   ├── central/page.tsx            # Operations Desk + SystemArchitectureBlueprint
+    │   │   ├── hospital/page.tsx           # Legacy CareX intake route (unlinked from nav)
+    │   │   ├── keypad/page.tsx             # Legacy 2G simulator route (unlinked from nav)
+    │   │   ├── sanjeevani/page.tsx         # Legacy Sanjeevani hub (unlinked from nav)
     │   │   └── api/
     │   │       ├── hospital-entry/route.ts
     │   │       ├── trigger-checkin/route.ts
-    │   │       ├── live-call/route.ts
-    │   │       ├── handle-key/route.ts
-    │   │       └── state/route.ts
-    │   ├── components/                    # CareBubbleCollage, CheckInPreview, MedicalSvgs, etc.
+    │   │       ├── live-call/route.ts      # GET readiness/diagnostics, POST outbound call
+    │   │       ├── twiml/checkin/route.ts  # Twilio webhook serving trilingual <Gather>
+    │   │       ├── handle-key/route.ts     # DTMF/speech triage & 2-step 104/108 transfer
+    │   │       ├── voice-demo/route.ts     # MediaRecorder audio / transcript → Gemini 2.5 Flash
+    │   │       └── state/route.ts          # Public redacted state polling & actions
+    │   ├── components/
+    │   │   ├── SiteHeader.tsx              # Strictly 4 nav items
+    │   │   ├── SiteFooter.tsx
+    │   │   ├── MedicalSvgs.tsx             # Brand bars, HeroSignalArchitecture & VoicePipeline SVGs
+    │   │   ├── CheckInPreview.tsx          # Trilingual real WAV audio previewer
+    │   │   ├── SystemArchitectureBlueprint.tsx  # Animated 5-phase diagram, financials, stack & impact
+    │   │   └── phones/
+    │   │       ├── AndroidPhoneFrame.tsx   # Exact Lock/Control/Home + Dark Dialer/Calling UI
+    │   │       └── ElderKeypadPhone.tsx    # Clean 2G keypad handset simulator
     │   ├── data/
-    │   │   ├── protocols.json             # Telugu prompts, days & critical keywords
-    │   │   └── sanjeevani.ts              # 12 add-ons, AP schemes, disambiguation & helplines
+    │   │   ├── protocols.json              # Track prompts, schedules & keywords
+    │   │   └── sanjeevani.ts               # Verified AP briefings, schemes & helplines
     │   └── lib/
-    │       ├── audio.ts                   # Prompt-to-local WAV resolution
-    │       ├── gemini.ts                  # Negation-aware rules + Gemini 2.5 Flash triage
-    │       ├── store.ts                   # Vercel Blob + Firestore + atomic local JSON store
-    │       ├── telecom.ts                 # Twilio Play/Gather/Dial, XML escape & sig check
+    │       ├── audio.ts                    # Localized WAV paths & prompts (TE/HI/EN)
+    │       ├── gemini.ts                   # Negation-aware rules + Gemini 2.5 Flash calls
+    │       ├── store.ts                    # Vercel Blob + Firestore + os.tmpdir() JSON
+    │       ├── telecom.ts                  # Twilio outbound, TwiML XML, webhook verification
     │       └── types.ts
     └── tests/
-        └── patient-care.test.mjs          # 15 unit & end-to-end API route tests
+        └── patient-care.test.mjs           # 22 unit & E2E API integration tests
 ```
 
 ---
@@ -289,27 +235,28 @@ npm install
 npm run dev
 ```
 
-Open **`http://localhost:3000`** — works out of the box in simulator mode with real pre-generated Telugu `.wav` playback (no Twilio keys required to demo on a laptop).
+Open **`http://localhost:3000`** — works locally out of the box with all `28` pre-generated `.wav` clips and deterministic fallback (no Twilio keys needed to demo the mobile simulations).
 
 ### Environment Variables (`.env.local`)
 
 | Variable | Required? | Purpose |
 | :--- | :--- | :--- |
-| `GEMINI_API_KEY` | Recommended | Live spoken Telugu triage (`gemini-2.5-flash`) & regenerating audio (`npm run audio:generate`) |
-| `TWILIO_ACCOUNT_SID` | For real phone calls | Twilio Account SID |
-| `TWILIO_AUTH_TOKEN` | For real phone calls | Twilio Auth Token (also enables webhook signature verification) |
-| `TWILIO_PHONE_NUMBER` | For real phone calls | Your Twilio sender number (E.164 format, e.g., `+1XXXXXXXXXX`) |
-| `HELPLINE_PHONE` | For live warm transfer | **Verified teammate test phone** (never use real `104`/`108` during testing) |
-| `BLOB_READ_WRITE_TOKEN` | Auto-injected on Vercel | Private Vercel Blob store (`arogyavani-state`) for shared serverless persistence across `/api/live-call` and Twilio `/api/handle-key` |
-| `NEXT_PUBLIC_APP_URL` | Optional on Vercel | Public HTTPS URL for local tunnels (`cloudflared`/`ngrok`); on Vercel, auto-falls back to `VERCEL_PROJECT_PRODUCTION_URL` |
-| `NEXT_PUBLIC_FIREBASE_CONFIG` | Optional fallback | Single-line Firebase config JSON if using Firestore instead of Vercel Blob |
-| `SARVAM_API_KEY` | Optional (skip) | Only needed if you want dynamic TTS instead of local `.wav` files |
+| `GEMINI_API_KEY` | Recommended | Live voice extraction (`gemini-2.5-flash`) & audio generation |
+| `GEMINI_API_KEY_2` / `GEMINI_API_KEY_3` | Optional | Extra keys for parallel audio generation failover (`npm run audio:generate:all`) |
+| `TWILIO_ACCOUNT_SID` | For real calls | Twilio Account SID |
+| `TWILIO_AUTH_TOKEN` | For real calls | Twilio Auth Token (enables signature validation) |
+| `TWILIO_PHONE_NUMBER` | For real calls | Verified Twilio sender number (E.164) |
+| `HELPLINE_PHONE` | Optional | Verified test number for `3 → 1` `<Dial>` transfer (never use real `104`/`108` in tests) |
+| `BLOB_READ_WRITE_TOKEN` | Auto on Vercel | Private Vercel Blob store for shared serverless persistence |
+| `NEXT_PUBLIC_APP_URL` | Optional on Vercel | Public HTTPS base URL for local tunnels; auto-uses `VERCEL_PROJECT_PRODUCTION_URL` on Vercel |
+| `NEXT_PUBLIC_FIREBASE_CONFIG` | Optional | Single-line Firebase config JSON for Firestore fallback |
+| `SARVAM_API_KEY` | Optional | Optional dynamic Telugu TTS (`bulbul:v2`) |
 
-### Regenerating Telugu Audio Prompts
+### Regenerating Missing Audio Prompts
 
 ```bash
-npm run audio:generate -- --dry-run   # preview files & model without calling API
-npm run audio:generate                # generate all 9 WAV files using GEMINI_API_KEY
+cd patient-care-automation
+npm run audio:generate:all
 ```
 
 ---
@@ -318,30 +265,22 @@ npm run audio:generate                # generate all 9 WAV files using GEMINI_AP
 
 ```bash
 cd patient-care-automation
-npm test              # 15/15 unit & API integration tests (triage, negation, Twilio Play/Dial, sig check, caps)
-npm run lint          # ESLint (0 errors, 0 warnings)
-npx tsc --noEmit      # TypeScript strict check (0 errors)
-npm run build         # Next.js 16 production build across all 6 pages & 5 API routes
+npx tsc --noEmit   # 0 errors
+npm run lint       # 0 errors, 0 warnings
+npm test           # 22/22 unit & end-to-end API tests passing
+npm run build      # Next.js 16.5.1 production build (7 pages + 7 API routes)
 ```
 
 ---
 
-## Key Andhra Pradesh Public Helplines (Reference)
+## Andhra Pradesh Public Helplines (Reference)
 
 | Number | Service | Notes |
 | :--- | :--- | :--- |
 | **`155337`** | Project Sanjeevani (Tata DiNC) | Mon–Sat, 9 AM–4 PM · `hmfw.ap.gov.in` |
 | **`108`** | Emergency Ambulance (ALS / BLS) | 24×7 toll-free |
-| **`104`** | Health Info & Dr. NTR Vaidya Seva | 24×7 toll-free · `drntrvaidyaseva.ap.gov.in` |
+| **`104`** | Health Advice & Dr. NTR Vaidya Seva | 24×7 toll-free · `drntrvaidyaseva.ap.gov.in` |
 | **`102`** | Thalli Bidda Express | Free post-delivery mother & newborn drop-back |
 | **`14416`** | Tele-MANAS Mental Health | 24×7 toll-free · `telemanas.mohfw.gov.in` |
-| **`14555`** | Ayushman Bharat PM-JAY & Vay Vandana (70+) | `beneficiary.nha.gov.in` |
-| **`1800-11-6666`** | TB Sampark (NTEP / Ni-kshay) | `nikshay.in` |
 
-> **Safety & Privacy Note:** This repository is a **hackathon demonstration prototype** using fictional patient data. Before any real-patient deployment, add staff authentication, strict Firestore security rules (with `firebase-admin`), DLT-compliant Indian telephony (e.g., Exotel/Ozonetel/Knowlarity), paid zero-training AI tiers, and formal DPDP consent handling.
-
----
-
-## Pitch Deck
-
-- [ArogyaVani_Innovision_AP_2026.pptx](./ArogyaVani_Innovision_AP_2026.pptx)
+> **Safety & Privacy Note:** This repository is a **hackathon demonstration prototype** using fictional patient data. Production deployment requires staff authentication, DLT-compliant Indian domestic telephony, paid zero-training AI tiers, `firebase-admin`/secure DB rules, and formal DPDP consent records.
