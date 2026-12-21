@@ -22,20 +22,153 @@ export function getAppBaseUrl(): string {
   return "http://localhost:3000";
 }
 
+export function getCandidateTwilioUrls(req: Request & {
+  nextUrl: { pathname: string; search: string };
+}): string[] {
+  const candidates = new Set<string>();
+  const pathAndSearch = `${req.nextUrl.pathname}${req.nextUrl.search}`;
+
+  candidates.add(`${getAppBaseUrl()}${pathAndSearch}`);
+
+  const forwardedHost = (
+    req.headers.get("x-forwarded-host") ||
+    req.headers.get("host") ||
+    ""
+  )
+    .split(",")[0]
+    ?.trim();
+  const forwardedProto = (
+    req.headers.get("x-forwarded-proto") ||
+    "https"
+  )
+    .split(",")[0]
+    ?.trim();
+
+  if (forwardedHost) {
+    candidates.add(`${forwardedProto}://${forwardedHost}${pathAndSearch}`);
+    candidates.add(`https://${forwardedHost}${pathAndSearch}`);
+  }
+
+  if (req.url) {
+    candidates.add(req.url);
+    if (req.url.startsWith("http://")) {
+      candidates.add(`https://${req.url.slice("http://".length)}`);
+    }
+  }
+
+  return [...candidates];
+}
+
+export async function parseTwilioFormParams(
+  req: Request
+): Promise<Record<string, string>> {
+  const contentType = req.headers.get("content-type") ?? "";
+  const formParams: Record<string, string> = {};
+
+  if (contentType.includes("application/x-www-form-urlencoded")) {
+    const rawBody = await req.text();
+    const searchParams = new URLSearchParams(rawBody);
+    searchParams.forEach((value, key) => {
+      formParams[key] = value;
+    });
+    return formParams;
+  }
+
+  if (contentType.includes("multipart/form-data")) {
+    const form = await req.formData();
+    form.forEach((value, key) => {
+      if (typeof value === "string") {
+        formParams[key] = value;
+      }
+    });
+  }
+
+  return formParams;
+}
+
 export function validateTwilioSignature(params: {
-  url: string;
+  url: string | string[];
   signature: string | null;
   formParams: Record<string, string>;
 }): boolean {
   const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
   if (!authToken) return true;
   if (!params.signature) return false;
-  return twilio.validateRequest(
-    authToken,
-    params.signature,
-    params.url,
-    params.formParams
+  const urls = Array.isArray(params.url) ? params.url : [params.url];
+  return urls.some((candidate) =>
+    twilio.validateRequest(
+      authToken,
+      params.signature!,
+      candidate,
+      params.formParams
+    )
   );
+}
+
+export function verifyTwilioWebhookRequest(
+  req: Request & { nextUrl: { pathname: string; search: string } },
+  formParams: Record<string, string>
+): boolean {
+  const urls = getCandidateTwilioUrls(req);
+  const signature = req.headers.get("x-twilio-signature");
+  const valid = validateTwilioSignature({
+    url: urls,
+    signature,
+    formParams,
+  });
+  if (!valid) {
+    console.error("[twilio-sig-mismatch]", {
+      path: req.nextUrl.pathname,
+      search: req.nextUrl.search,
+      hasSignature: Boolean(signature),
+      candidateUrls: urls,
+      formKeys: Object.keys(formParams).sort(),
+    });
+  }
+  return valid;
+}
+
+export async function fetchTwilioCallDiagnostics(callSid: string): Promise<{
+  ok: boolean;
+  status?: string;
+  duration?: string | null;
+  direction?: string;
+  notifications?: Array<{
+    errorCode: string;
+    messageText: string;
+    dateCreated: string | null;
+  }>;
+  error?: string;
+}> {
+  const client = getTwilioClient();
+  if (!client) {
+    return { ok: false, error: "Twilio credentials are not configured." };
+  }
+  try {
+    const [call, alerts] = await Promise.all([
+      client.calls(callSid).fetch(),
+      client.calls(callSid).notifications.list({ limit: 5 }),
+    ]);
+    return {
+      ok: true,
+      status: call.status,
+      duration: call.duration,
+      direction: call.direction,
+      notifications: alerts.map((a) => ({
+        errorCode: a.errorCode,
+        messageText: a.messageText,
+        dateCreated: a.messageDate ? a.messageDate.toISOString() : null,
+      })),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to fetch Twilio call diagnostics.",
+    };
+  }
 }
 
 function getTwilioClient() {

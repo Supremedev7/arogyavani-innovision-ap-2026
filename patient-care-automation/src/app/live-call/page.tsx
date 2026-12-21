@@ -41,6 +41,18 @@ interface CallResult {
   error?: string;
 }
 
+interface CallDiagnostics {
+  ok: boolean;
+  status?: string;
+  duration?: string | null;
+  notifications?: Array<{
+    errorCode: string;
+    messageText: string;
+    dateCreated: string | null;
+  }>;
+  error?: string;
+}
+
 const TRACK_OPTIONS: Array<{
   key: ConditionTrack;
   title: string;
@@ -82,6 +94,8 @@ export default function LiveCallPage() {
   const [result, setResult] = useState<CallResult | null>(null);
   const [trackedPatientId, setTrackedPatientId] = useState<string | null>(null);
   const [centralState, setCentralState] = useState<CentralState | null>(null);
+  const [diagnostics, setDiagnostics] = useState<CallDiagnostics | null>(null);
+  const [checkingDiag, setCheckingDiag] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -133,10 +147,27 @@ export default function LiveCallPage() {
     void el.play().catch(() => setPlayingPreview(false));
   }
 
+  const checkCallDiagnostics = useCallback(async (callSid: string) => {
+    setCheckingDiag(true);
+    try {
+      const res = await fetch(
+        `/api/live-call?callSid=${encodeURIComponent(callSid)}`,
+        { cache: "no-store" }
+      );
+      const data = (await res.json()) as CallDiagnostics;
+      setDiagnostics(data);
+    } catch {
+      // Ignore transient poll errors
+    } finally {
+      setCheckingDiag(false);
+    }
+  }, []);
+
   async function placeLiveCall(e: React.FormEvent) {
     e.preventDefault();
     setCalling(true);
     setResult(null);
+    setDiagnostics(null);
     try {
       const res = await fetch("/api/live-call", {
         method: "POST",
@@ -453,10 +484,50 @@ export default function LiveCallPage() {
                     : "Twilio did not place the call."}
                 </p>
                 {result.callSid && (
-                  <p className="text-[0.875rem] tabular-nums">
-                    Call SID: {result.callSid}
-                    {result.callMode ? ` · Mode: ${result.callMode}` : ""}
-                  </p>
+                  <div className="space-y-2 pt-0.5">
+                    <p className="text-[0.875rem] tabular-nums">
+                      Call SID: {result.callSid}
+                      {result.callMode ? ` · Mode: ${result.callMode}` : ""}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={checkingDiag}
+                      onClick={() => void checkCallDiagnostics(result.callSid!)}
+                      className="ui-btn ui-btn-subtle min-h-[2rem] px-3 text-[0.8125rem]"
+                    >
+                      {checkingDiag
+                        ? "Checking Twilio logs..."
+                        : "Check Twilio call errors"}
+                    </button>
+                  </div>
+                )}
+                {diagnostics && (
+                  <div className="rounded-xl bg-white/75 text-[var(--ink)] p-3.5 text-[0.8125rem] space-y-1.5 mt-2">
+                    <p className="font-semibold">
+                      Twilio call status: {diagnostics.status ?? "unknown"}
+                      {diagnostics.duration != null
+                        ? ` · Duration: ${diagnostics.duration}s`
+                        : ""}
+                    </p>
+                    {diagnostics.notifications &&
+                    diagnostics.notifications.length > 0 ? (
+                      <ul className="space-y-1 text-[var(--crit-ink)]">
+                        {diagnostics.notifications.map((n, idx) => (
+                          <li key={`${n.errorCode}-${idx}`}>
+                            [{n.errorCode}] {n.messageText}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : diagnostics.error ? (
+                      <p className="text-[var(--crit-ink)]">
+                        {diagnostics.error}
+                      </p>
+                    ) : (
+                      <p className="text-[var(--muted)]">
+                        No Twilio debugger errors logged for this call.
+                      </p>
+                    )}
+                  </div>
                 )}
                 {(result.callError || result.error) && (
                   <p className="text-[0.875rem]">

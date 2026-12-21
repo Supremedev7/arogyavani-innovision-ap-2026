@@ -331,7 +331,29 @@ describe("telecom TwiML and signature helpers", () => {
       telecom.validateTwilioSignature({ url, signature: validSig, formParams }),
       true
     );
+    assert.equal(
+      telecom.validateTwilioSignature({
+        url: ["https://wrong.test/api/handle-key?patientId=1", url],
+        signature: validSig,
+        formParams,
+      }),
+      true
+    );
     delete process.env.TWILIO_AUTH_TOKEN;
+  });
+
+  it("parses urlencoded Twilio form parameters faithfully including empty values", async () => {
+    const req = makeFormReq("https://example.test/api/twiml/checkin?patientId=1", {
+      CallSid: "CA123",
+      To: "+919876543210",
+      CalledZip: "",
+    });
+    const parsed = await telecom.parseTwilioFormParams(req);
+    assert.deepEqual(parsed, {
+      CallSid: "CA123",
+      To: "+919876543210",
+      CalledZip: "",
+    });
   });
 });
 

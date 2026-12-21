@@ -11,8 +11,9 @@ import {
   buildTwimlHelplineDial,
   buildTwimlSay,
   getAppBaseUrl,
+  parseTwilioFormParams,
   sendCaretakerMessage,
-  validateTwilioSignature,
+  verifyTwilioWebhookRequest,
 } from "@/lib/telecom";
 
 export const dynamic = "force-dynamic";
@@ -43,23 +44,9 @@ export async function POST(req: NextRequest) {
     let isConfirmStepParam = stepParam === "confirm";
 
     if (isTwilioForm) {
-      const form = await req.formData();
-      const formParams: Record<string, string> = {};
-      form.forEach((value, key) => {
-        if (typeof value === "string") {
-          formParams[key] = value;
-        }
-      });
+      const formParams = await parseTwilioFormParams(req);
 
-      const expectedUrl = `${getAppBaseUrl()}${req.nextUrl.pathname}${req.nextUrl.search}`;
-      const signature = req.headers.get("x-twilio-signature");
-      if (
-        !validateTwilioSignature({
-          url: expectedUrl,
-          signature,
-          formParams,
-        })
-      ) {
+      if (!verifyTwilioWebhookRequest(req, formParams)) {
         return NextResponse.json(
           { error: "Invalid Twilio webhook signature" },
           { status: 403 }

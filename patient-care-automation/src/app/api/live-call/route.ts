@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getProtocol } from "@/lib/gemini";
 import { savePatientRecord } from "@/lib/store";
-import { dispatchCheckinForPatient, getAppBaseUrl } from "@/lib/telecom";
+import {
+  dispatchCheckinForPatient,
+  fetchTwilioCallDiagnostics,
+  getAppBaseUrl,
+} from "@/lib/telecom";
 import type { PatientRecord } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +25,22 @@ const LiveCallSchema = z.object({
   diagnosis: z.string().trim().min(1).max(240).optional(),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const callSid = (req.nextUrl.searchParams.get("callSid") ?? "").trim();
+  if (callSid) {
+    if (!/^CA[0-9a-fA-F]{32}$/.test(callSid)) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid Twilio Call SID format" },
+        { status: 400 }
+      );
+    }
+    const diagnostics = await fetchTwilioCallDiagnostics(callSid);
+    return NextResponse.json(diagnostics, {
+      status: diagnostics.ok ? 200 : 502,
+      headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
+    });
+  }
+
   const appUrl = getAppBaseUrl();
   const hasTwilioCreds = Boolean(
     process.env.TWILIO_ACCOUNT_SID?.trim() &&

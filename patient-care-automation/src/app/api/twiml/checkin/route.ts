@@ -4,7 +4,8 @@ import { findPatientById } from "@/lib/store";
 import {
   buildTwimlGather,
   getAppBaseUrl,
-  validateTwilioSignature,
+  parseTwilioFormParams,
+  verifyTwilioWebhookRequest,
 } from "@/lib/telecom";
 import type { ConditionTrack } from "@/lib/types";
 
@@ -26,15 +27,7 @@ async function handleTwimlCheckin(
   req: NextRequest,
   formParams: Record<string, string>
 ): Promise<NextResponse> {
-  const expectedUrl = `${getAppBaseUrl()}${req.nextUrl.pathname}${req.nextUrl.search}`;
-  const signature = req.headers.get("x-twilio-signature");
-  if (
-    !validateTwilioSignature({
-      url: expectedUrl,
-      signature,
-      formParams,
-    })
-  ) {
+  if (!verifyTwilioWebhookRequest(req, formParams)) {
     return NextResponse.json(
       { error: "Invalid Twilio webhook signature" },
       { status: 403 }
@@ -75,19 +68,7 @@ async function handleTwimlCheckin(
 
 export async function POST(req: NextRequest) {
   try {
-    const contentType = req.headers.get("content-type") ?? "";
-    const formParams: Record<string, string> = {};
-    if (
-      contentType.includes("application/x-www-form-urlencoded") ||
-      contentType.includes("multipart/form-data")
-    ) {
-      const form = await req.formData();
-      form.forEach((value, key) => {
-        if (typeof value === "string") {
-          formParams[key] = value;
-        }
-      });
-    }
+    const formParams = await parseTwilioFormParams(req);
     return await handleTwimlCheckin(req, formParams);
   } catch (err) {
     const message =
