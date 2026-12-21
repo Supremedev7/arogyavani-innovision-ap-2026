@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test tests/patient-care.test.mjs",
-    "audio:generate": "node scripts/generate-telugu-audio.mjs"
+    "audio:generate": "node scripts/generate-telugu-audio.mjs",
+    "audio:generate:all": "node scripts/generate-audio.mjs --only-missing"
   },
   "dependencies": {
     "@google/genai": "^2.32.0",

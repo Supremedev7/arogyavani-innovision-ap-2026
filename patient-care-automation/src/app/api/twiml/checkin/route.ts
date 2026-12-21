@@ -1,14 +1,23 @@
 import { after, NextRequest, NextResponse } from "next/server";
-import { getProtocol } from "@/lib/gemini";
+import {
+  getAudioKeyForTrack,
+  getLocalizedPromptText,
+  parseSupportedLanguage,
+} from "@/lib/audio";
 import { getCentralState, recordWebhookDiagnostic } from "@/lib/store";
 import {
   buildTwimlGather,
+  buildTwimlLanguageMenu,
   getAppBaseUrl,
   inspectTwilioWebhookRequest,
   parseTwilioFormParams,
   verifyUnsignedTwilioVoiceCall,
 } from "@/lib/telecom";
-import type { ConditionTrack, WebhookDiagnostic } from "@/lib/types";
+import type {
+  ConditionTrack,
+  SupportedLanguage,
+  WebhookDiagnostic,
+} from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -62,8 +71,9 @@ async function handleTwimlCheckin(
 
   const patientId = (req.nextUrl.searchParams.get("patientId") ?? "").trim();
   const trackParam = parseTrackParam(req.nextUrl.searchParams.get("track"));
+  const stepParam = (req.nextUrl.searchParams.get("step") ?? "").trim();
+  const langParam = req.nextUrl.searchParams.get("lang");
 
-  // Only hit the store if we need fallback CallSid verification or track lookup
   let cachedState: Awaited<ReturnType<typeof getCentralState>> | null = null;
 
   if (!inspection.valid) {
@@ -105,14 +115,37 @@ async function handleTwimlCheckin(
     }
   }
 
-  const protocol = getProtocol(track);
+  // Step 0: Trilingual language selection menu (1 Telugu, 2 Hindi, 3 English)
+  if (stepParam === "lang") {
+    const langActionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
+      patientId
+    )}&step=lang&track=${encodeURIComponent(track)}`;
+    const xml = buildTwimlLanguageMenu(langActionUrl, false);
+    logWebhookAsync(inspection, 200, authMode);
+    return new NextResponse(xml, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/xml; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
+    });
+  }
+
+  const language: SupportedLanguage = parseSupportedLanguage(langParam);
+  const promptText = getLocalizedPromptText(
+    getAudioKeyForTrack(track),
+    language
+  );
   const actionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
     patientId
-  )}`;
+  )}&lang=${language}`;
 
   const xml = buildTwimlGather({
-    teluguPrompt: protocol.telugu_voice_prompt,
+    teluguPrompt: promptText,
     actionUrl,
+    language,
+    input: "dtmf speech",
+    speechTimeout: "auto",
   });
 
   logWebhookAsync(inspection, 200, authMode);

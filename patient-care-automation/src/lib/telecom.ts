@@ -1,10 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import twilio from "twilio";
-import { resolveLocalAudioPath } from "./audio";
+import {
+  getAudioPath,
+  getLocalizedPromptText,
+  LANG_MENU_AUDIO_PATH,
+  LANGUAGE_BCP47,
+  resolveLocalAudioPath,
+} from "./audio";
 import { getProtocol } from "./gemini";
 import { makeId, mutateStore } from "./store";
-import type { ActiveCallSession, ConditionTrack, PatientRecord } from "./types";
+import type {
+  ActiveCallSession,
+  ConditionTrack,
+  PatientRecord,
+  SupportedLanguage,
+} from "./types";
 
 export function getAppBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
@@ -363,7 +374,7 @@ export async function placeOutboundVoiceCall(params: {
         : "";
       const twimlUrl = `${baseUrl}/api/twiml/checkin?patientId=${encodeURIComponent(
         params.patientId
-      )}${trackQuery}`;
+      )}${trackQuery}&step=lang`;
       const call = await client.calls.create({
         from,
         to,
@@ -434,8 +445,11 @@ export function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function resolvePublicAudioUrl(text: string): string | null {
-  const relPath = resolveLocalAudioPath(text);
+function resolvePublicAudioUrl(
+  text: string,
+  lang?: SupportedLanguage
+): string | null {
+  const relPath = resolveLocalAudioPath(text, lang);
   if (!relPath) return null;
   const diskPath = path.join(process.cwd(), "public", relPath.replace(/^\//, ""));
   if (!fs.existsSync(diskPath)) return null;
@@ -444,37 +458,99 @@ function resolvePublicAudioUrl(text: string): string | null {
   return `${baseUrl}${relPath}`;
 }
 
-export function buildTwimlSay(message: string): string {
-  const audioUrl = resolvePublicAudioUrl(message);
+export function buildTwimlLanguageMenu(
+  actionUrl: string,
+  retry = false
+): string {
+  const baseUrl = getAppBaseUrl();
+  const menuDisk = path.join(
+    process.cwd(),
+    "public",
+    LANG_MENU_AUDIO_PATH.replace(/^\//, "")
+  );
+  const canPlayMenu =
+    baseUrl.startsWith("https://") && fs.existsSync(menuDisk);
+  const menuPromptNode = canPlayMenu
+    ? `<Play>${escapeXml(`${baseUrl}${LANG_MENU_AUDIO_PATH}`)}</Play>`
+    : `<Say language="te-IN">నమస్కారం! తెలుగు కోసం 1 నొక్కండి.</Say><Say language="hi-IN">नमस्ते! हिंदी के लिए 2 दबाएँ।</Say><Say language="en-IN">Hello! For English, press 3.</Say>`;
+  const fallbackUrl = retry
+    ? `${actionUrl}${actionUrl.includes("?") ? "&" : "?"}defaultLang=te`
+    : `${actionUrl}${actionUrl.includes("?") ? "&" : "?"}retry=1`;
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Gather input="dtmf" numDigits="1" action="${escapeXml(
+    actionUrl
+  )}" method="POST" timeout="10">
+    ${menuPromptNode}
+  </Gather>
+  <Redirect method="POST">${escapeXml(fallbackUrl)}</Redirect>
+</Response>`;
+}
+
+export function buildTwimlSay(
+  message: string,
+  language: SupportedLanguage = "te"
+): string {
+  const audioUrl = resolvePublicAudioUrl(message, language);
   if (audioUrl) {
     return `<?xml version="1.0" encoding="UTF-8"?><Response><Play>${escapeXml(
       audioUrl
     )}</Play></Response>`;
   }
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="te-IN">${escapeXml(
-    message
-  )}</Say></Response>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="${
+    LANGUAGE_BCP47[language]
+  }">${escapeXml(message)}</Say></Response>`;
 }
 
 export function buildTwimlGather(params: {
   teluguPrompt: string;
   actionUrl: string;
+  language?: SupportedLanguage;
+  input?: "dtmf" | "dtmf speech";
+  timeout?: number;
+  speechTimeout?: "auto" | number;
+  preferSay?: boolean;
 }): string {
-  const promptAudio = resolvePublicAudioUrl(params.teluguPrompt);
-  const noAnswerText = "సమాధానం అందలేదు. మేము మళ్ళీ కాల్ చేస్తాము.";
-  const noAnswerAudio = resolvePublicAudioUrl(noAnswerText);
+  const lang: SupportedLanguage = params.language ?? "te";
+  const bcp47 = LANGUAGE_BCP47[lang];
+  const gatherInput = params.input ?? "dtmf speech";
+  const gatherTimeout = params.timeout ?? 12;
+
+  const promptAudio = params.preferSay
+    ? null
+    : resolvePublicAudioUrl(params.teluguPrompt, lang);
+  const noAnswerText = getLocalizedPromptText("no_answer", lang);
+  const noAnswerRel = getAudioPath("no_answer", lang);
+  const noAnswerDisk = path.join(
+    process.cwd(),
+    "public",
+    noAnswerRel.replace(/^\//, "")
+  );
+  const baseUrl = getAppBaseUrl();
+  const noAnswerAudio =
+    baseUrl.startsWith("https://") && fs.existsSync(noAnswerDisk)
+      ? `${baseUrl}${noAnswerRel}`
+      : resolvePublicAudioUrl(noAnswerText, lang);
+
   const promptNode = promptAudio
     ? `<Play>${escapeXml(promptAudio)}</Play>`
-    : `<Say language="te-IN">${escapeXml(params.teluguPrompt)}</Say>`;
+    : `<Say language="${bcp47}">${escapeXml(params.teluguPrompt)}</Say>`;
   const fallbackNode = noAnswerAudio
     ? `<Play>${escapeXml(noAnswerAudio)}</Play>`
-    : `<Say language="te-IN">${escapeXml(noAnswerText)}</Say>`;
+    : `<Say language="${bcp47}">${escapeXml(noAnswerText)}</Say>`;
+
+  const langAttr = gatherInput.includes("speech") ? ` language="${bcp47}"` : "";
+  const speechTimeoutAttr =
+    gatherInput.includes("speech") && params.speechTimeout !== undefined
+      ? ` speechTimeout="${params.speechTimeout}"`
+      : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Gather input="dtmf speech" language="te-IN" numDigits="1" action="${escapeXml(
+  <Gather input="${gatherInput}"${langAttr}${speechTimeoutAttr} numDigits="1" action="${escapeXml(
     params.actionUrl
-  )}" method="POST" timeout="12">
+  )}" method="POST" timeout="${gatherTimeout}">
     ${promptNode}
   </Gather>
   ${fallbackNode}
@@ -484,13 +560,17 @@ export function buildTwimlGather(params: {
 export function buildTwimlHelplineDial(params: {
   teluguBridgeMessage: string;
   helplinePhone?: string;
+  language?: SupportedLanguage;
 }): string {
+  const lang: SupportedLanguage = params.language ?? "te";
   const target =
     params.helplinePhone?.trim() || process.env.HELPLINE_PHONE?.trim() || "";
-  const bridgeAudio = resolvePublicAudioUrl(params.teluguBridgeMessage);
+  const bridgeAudio = resolvePublicAudioUrl(params.teluguBridgeMessage, lang);
   const bridgeNode = bridgeAudio
     ? `<Play>${escapeXml(bridgeAudio)}</Play>`
-    : `<Say language="te-IN">${escapeXml(params.teluguBridgeMessage)}</Say>`;
+    : `<Say language="${LANGUAGE_BCP47[lang]}">${escapeXml(
+        params.teluguBridgeMessage
+      )}</Say>`;
 
   if (!target) {
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -617,6 +697,7 @@ export async function dispatchCheckinForPatient(
     track: patient.condition_track,
     diagnosis: patient.diagnosis,
     telugu_prompt: protocol.telugu_voice_prompt,
+    language: patient.preferred_language ?? "te",
     step: "RINGING",
     started_at: now,
   };

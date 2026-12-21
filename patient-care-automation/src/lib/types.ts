@@ -3,6 +3,8 @@ export type ConditionTrack =
   | "POST_DISCHARGE"
   | "LONG_TERM_CANCER";
 
+export type SupportedLanguage = "te" | "hi" | "en";
+
 export type PhoneStatus = "HAS_PHONE" | "NO_PHONE";
 
 export type TriageLevel = "NORMAL" | "MILD_ISSUE" | "CRITICAL";
@@ -34,6 +36,7 @@ export interface PatientRecord {
   patient_phone?: string;
   caretaker_phone: string;
   health_worker_phone: string;
+  preferred_language?: SupportedLanguage;
   checkin_schedule_days: number[];
   status:
     | "SCHEDULED"
@@ -122,6 +125,7 @@ export interface ActiveCallSession {
   track: ConditionTrack;
   diagnosis: string;
   telugu_prompt: string;
+  language?: SupportedLanguage;
   confirm_prompt?: string;
   pending_symptom?: string;
   step:

@@ -505,6 +505,11 @@ export default function CentralDatabasePage() {
                               {log.patient_name}:
                             </span>{" "}
                             {log.summary}
+                            {log.spoken_text && (
+                              <span className="block text-[0.8125rem] text-[var(--muted)] mt-0.5">
+                                Spoken reply: &ldquo;{log.spoken_text}&rdquo;
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))}

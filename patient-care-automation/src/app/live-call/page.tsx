@@ -12,8 +12,16 @@ import {
 import { VoiceWaveSvg } from "@/components/MedicalSvgs";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { getAudioPathForTrack } from "@/lib/audio";
-import type { CentralState, ConditionTrack } from "@/lib/types";
+import {
+  getAudioPath,
+  getAudioPathForTrack,
+  LANGUAGE_LABELS,
+} from "@/lib/audio";
+import type {
+  CentralState,
+  ConditionTrack,
+  SupportedLanguage,
+} from "@/lib/types";
 
 interface ReadinessInfo {
   twilioReady: boolean;
@@ -61,17 +69,17 @@ const TRACK_OPTIONS: Array<{
   {
     key: "DAILY_MEDICINE",
     title: "Daily medicine",
-    note: "Morning & night pill reminder (daily_medicine.wav)",
+    note: "Morning & night pill reminder (buttons 1 / 2 / 3)",
   },
   {
     key: "POST_DISCHARGE",
     title: "Post-discharge",
-    note: "Recovery, fever & wound-pain check (post_discharge.wav)",
+    note: "Recovery, fever & wound-pain check (1 / 2 / 3 or speech)",
   },
   {
     key: "LONG_TERM_CANCER",
     title: "Post-chemo",
-    note: "Chills, high fever & vomiting watch (long_term_cancer.wav)",
+    note: "Chills, high fever & vomiting watch (1 / 2 / 3 or speech)",
   },
 ];
 
@@ -89,6 +97,7 @@ export default function LiveCallPage() {
   const [patientName, setPatientName] = useState("Live Demo Patient");
   const [village, setVillage] = useState("Mummidivaram");
   const [track, setTrack] = useState<ConditionTrack>("DAILY_MEDICINE");
+  const [previewLang, setPreviewLang] = useState<SupportedLanguage>("te");
   const [calling, setCalling] = useState(false);
   const [playingPreview, setPlayingPreview] = useState(false);
   const [result, setResult] = useState<CallResult | null>(null);
@@ -134,17 +143,21 @@ export default function LiveCallPage() {
     };
   }, [fetchReadiness, fetchState]);
 
-  function previewAudio(targetTrack: ConditionTrack) {
+  function playAudioPath(audioPath: string) {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
-    const el = new Audio(getAudioPathForTrack(targetTrack));
+    const el = new Audio(audioPath);
     audioRef.current = el;
     setPlayingPreview(true);
     el.onended = () => setPlayingPreview(false);
     el.onerror = () => setPlayingPreview(false);
     void el.play().catch(() => setPlayingPreview(false));
+  }
+
+  function previewAudio(targetTrack: ConditionTrack) {
+    playAudioPath(getAudioPathForTrack(targetTrack, previewLang));
   }
 
   const checkCallDiagnostics = useCallback(async (callSid: string) => {
@@ -401,9 +414,40 @@ export default function LiveCallPage() {
               </div>
 
               <div className="space-y-3">
-                <span className="block text-[0.9375rem] font-semibold">
-                  Telugu audio prompt to play
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="block text-[0.9375rem] font-semibold">
+                    Call track &amp; multilingual audio preview
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(["te", "hi", "en"] as SupportedLanguage[]).map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => setPreviewLang(code)}
+                        className={`rounded-full px-3 py-1 text-[0.8125rem] font-semibold transition-colors ${
+                          previewLang === code
+                            ? "bg-[var(--accent)] text-white"
+                            : "bg-[var(--bg)] border border-[var(--hairline)] text-[var(--ink)]"
+                        }`}
+                      >
+                        {LANGUAGE_LABELS[code]}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => playAudioPath(getAudioPath("lang_menu"))}
+                      className="ui-btn ui-btn-subtle min-h-[1.9rem] px-3 text-[0.75rem]"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Opening menu
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[0.8125rem] text-[var(--muted)]">
+                  Every real call starts with the trilingual opener:{" "}
+                  <strong>1</strong> Telugu · <strong>2</strong> Hindi ·{" "}
+                  <strong>3</strong> English.
+                </p>
                 <div className="space-y-2.5">
                   {TRACK_OPTIONS.map((opt) => {
                     const selected = track === opt.key;
@@ -582,11 +626,11 @@ export default function LiveCallPage() {
                     Place a call on the left to watch live responses here:
                   </p>
                   <ul className="space-y-1 text-[0.875rem] opacity-90">
-                    <li>Key 1 → Plays normal_ok.wav and marks Stable</li>
-                    <li>Key 2 → Plays mild_issue.wav and alerts caretaker</li>
-                    <li>Key 3 → Plays confirm_critical.wav (2-step check)</li>
-                    <li>Key 3 then 2 → Plays cancel_false_alarm.wav</li>
-                    <li>Key 3 then 1 → Plays helpline_bridge.wav &amp; escalates</li>
+                    <li>Opening menu: 1 Telugu · 2 Hindi · 3 English</li>
+                    <li>Key 1 → Plays localized normal_ok.wav (Stable)</li>
+                    <li>Key 2 → Plays localized mild_issue.wav (Caretaker alert)</li>
+                    <li>Key 3 → Plays localized confirm_critical.wav (2-step check)</li>
+                    <li>Key 3 then 2 → cancel_false_alarm.wav · 3 then 1 → helpline_bridge.wav</li>
                   </ul>
                 </div>
               ) : (

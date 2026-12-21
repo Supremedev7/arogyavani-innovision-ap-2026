@@ -1,5 +1,10 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  getAudioKeyForTrack,
+  getLocalizedPromptText,
+  parseSupportedLanguage,
+} from "@/lib/audio";
 import { classifySpokenSymptom } from "@/lib/gemini";
 import {
   getCentralState,
@@ -10,6 +15,7 @@ import {
 import {
   buildTwimlGather,
   buildTwimlHelplineDial,
+  buildTwimlLanguageMenu,
   buildTwimlSay,
   getAppBaseUrl,
   inspectTwilioWebhookRequest,
@@ -17,7 +23,7 @@ import {
   sendCaretakerMessage,
   verifyUnsignedTwilioVoiceCall,
 } from "@/lib/telecom";
-import type { WebhookDiagnostic } from "@/lib/types";
+import type { SupportedLanguage, WebhookDiagnostic } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -26,11 +32,38 @@ const HandleKeySchema = z.object({
   digit: z.string().trim().max(8).optional(),
   spokenText: z.string().trim().max(500).optional(),
   confirmed: z.boolean().optional(),
-  step: z.enum(["confirm"]).optional(),
+  step: z.enum(["lang", "confirm"]).optional(),
+  lang: z.enum(["te", "hi", "en"]).optional(),
 });
 
-const CONFIRM_CRITICAL_TELUGU =
-  "తీవ్రమైన సమస్య ఉందా? హెల్ప్‌లైన్‌కు కలపడానికి మళ్ళీ 1 నొక్కండి. పొరపాటున నొక్కితే 2 నొక్కండి.";
+function scheduleDiagnostic(
+  inspection: ReturnType<typeof inspectTwilioWebhookRequest>,
+  status: number,
+  authMode: WebhookDiagnostic["authMode"]
+) {
+  try {
+    after(async () => {
+      try {
+        await recordWebhookDiagnostic({
+          path: inspection.path,
+          method: inspection.method,
+          status,
+          hasSignature: inspection.hasSignature,
+          hasSettingsHeader: inspection.hasSettingsHeader,
+          algorithm: inspection.algorithm,
+          candidateCount: inspection.candidateCount,
+          matched: authMode !== "REJECTED",
+          authMode,
+          formKeys: inspection.formKeys,
+        });
+      } catch {
+        // Non-fatal diagnostic write failure
+      }
+    });
+  } catch {
+    // Skip outside Next.js request scope
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -41,10 +74,18 @@ export async function POST(req: NextRequest) {
 
     let patientId = (req.nextUrl.searchParams.get("patientId") ?? "").trim();
     const stepParam = req.nextUrl.searchParams.get("step");
+    const langParam = req.nextUrl.searchParams.get("lang");
+    const retryParam = req.nextUrl.searchParams.get("retry") === "1";
+    const defaultLangParam = req.nextUrl.searchParams.get("defaultLang");
+
     let digit: string | undefined;
     let spokenText: string | undefined;
     let confirmed = req.nextUrl.searchParams.get("confirmed") === "true";
-    let isConfirmStepParam = stepParam === "confirm";
+    let step: "lang" | "confirm" | null =
+      stepParam === "lang" || stepParam === "confirm" ? stepParam : null;
+    let explicitLang: SupportedLanguage | null = langParam
+      ? parseSupportedLanguage(langParam)
+      : null;
 
     let cachedState: Awaited<ReturnType<typeof getCentralState>> | null = null;
     let twilioAuthMode: WebhookDiagnostic["authMode"] | null = null;
@@ -71,28 +112,7 @@ export async function POST(req: NextRequest) {
           }
         }
         if (twilioAuthMode === "REJECTED") {
-          try {
-            after(async () => {
-              try {
-                await recordWebhookDiagnostic({
-                  path: inspection.path,
-                  method: inspection.method,
-                  status: 403,
-                  hasSignature: inspection.hasSignature,
-                  hasSettingsHeader: inspection.hasSettingsHeader,
-                  algorithm: inspection.algorithm,
-                  candidateCount: inspection.candidateCount,
-                  matched: false,
-                  authMode: "REJECTED",
-                  formKeys: inspection.formKeys,
-                });
-              } catch {
-                // Non-fatal diagnostic write failure
-              }
-            });
-          } catch {
-            // Skip outside Next.js request scope
-          }
+          scheduleDiagnostic(inspection, 403, "REJECTED");
           return NextResponse.json(
             { error: "Invalid Twilio webhook signature" },
             { status: 403 }
@@ -113,28 +133,7 @@ export async function POST(req: NextRequest) {
       spokenText =
         typeof s === "string" ? s.trim().slice(0, 500) : undefined;
 
-      try {
-        after(async () => {
-          try {
-            await recordWebhookDiagnostic({
-              path: inspection.path,
-              method: inspection.method,
-              status: 200,
-              hasSignature: inspection.hasSignature,
-              hasSettingsHeader: inspection.hasSettingsHeader,
-              algorithm: inspection.algorithm,
-              candidateCount: inspection.candidateCount,
-              matched: true,
-              authMode: twilioAuthMode ?? "SIGNATURE",
-              formKeys: inspection.formKeys,
-            });
-          } catch {
-            // Non-fatal diagnostic write failure
-          }
-        });
-      } catch {
-        // Skip outside Next.js request scope
-      }
+      scheduleDiagnostic(inspection, 200, twilioAuthMode ?? "SIGNATURE");
     } else {
       let raw: unknown;
       try {
@@ -148,7 +147,10 @@ export async function POST(req: NextRequest) {
       const parsed = HandleKeySchema.safeParse(raw);
       if (!parsed.success) {
         return NextResponse.json(
-          { error: "Invalid handle-key request", details: parsed.error.flatten() },
+          {
+            error: "Invalid handle-key request",
+            details: parsed.error.flatten(),
+          },
           { status: 400 }
         );
       }
@@ -156,7 +158,8 @@ export async function POST(req: NextRequest) {
       digit = parsed.data.digit;
       spokenText = parsed.data.spokenText;
       confirmed = Boolean(parsed.data.confirmed);
-      isConfirmStepParam = isConfirmStepParam || parsed.data.step === "confirm";
+      if (parsed.data.step) step = parsed.data.step;
+      if (parsed.data.lang) explicitLang = parsed.data.lang;
     }
 
     const state = cachedState ?? (await getCentralState());
@@ -169,15 +172,99 @@ export async function POST(req: NextRequest) {
     }
 
     const activeCall = state.activeCall;
+    let language: SupportedLanguage =
+      explicitLang ??
+      (activeCall?.patient_id === patient.id
+        ? activeCall.language
+        : undefined) ??
+      patient.preferred_language ??
+      "te";
+
+    // STEP: Trilingual Language Menu (1 Telugu, 2 Hindi, 3 English)
+    if (step === "lang") {
+      const validDigit = digit === "1" || digit === "2" || digit === "3";
+      if (!validDigit && !defaultLangParam) {
+        if (!retryParam) {
+          const retryActionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
+            patient.id
+          )}&step=lang&retry=1`;
+          if (isTwilioForm) {
+            return new NextResponse(
+              buildTwimlLanguageMenu(retryActionUrl, true),
+              { headers: { "Content-Type": "text/xml; charset=utf-8" } }
+            );
+          }
+          return NextResponse.json({
+            ok: true,
+            step: "LANGUAGE_MENU",
+            teluguPrompt: getLocalizedPromptText("lang_menu", "te"),
+          });
+        }
+        language = "te";
+      } else if (validDigit) {
+        language = parseSupportedLanguage(digit);
+      } else {
+        language = parseSupportedLanguage(defaultLangParam);
+      }
+
+      const trackPrompt = getLocalizedPromptText(
+        getAudioKeyForTrack(patient.condition_track),
+        language
+      );
+
+      await mutateStore((store) => {
+        const pIdx = store.patients.findIndex((p) => p.id === patient.id);
+        if (pIdx >= 0) {
+          store.patients[pIdx] = {
+            ...store.patients[pIdx],
+            preferred_language: language,
+          };
+        }
+        if (store.activeCall && store.activeCall.patient_id === patient.id) {
+          store.activeCall = {
+            ...store.activeCall,
+            language,
+            telugu_prompt: trackPrompt,
+            step: "IN_CALL",
+          };
+        }
+      });
+
+      const allowSpeech = patient.condition_track !== "DAILY_MEDICINE";
+      const nextActionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
+        patient.id
+      )}&lang=${language}`;
+
+      if (isTwilioForm) {
+        return new NextResponse(
+          buildTwimlGather({
+            teluguPrompt: trackPrompt,
+            actionUrl: nextActionUrl,
+            language,
+            input: allowSpeech ? "dtmf speech" : "dtmf",
+            speechTimeout: allowSpeech ? "auto" : undefined,
+          }),
+          { headers: { "Content-Type": "text/xml; charset=utf-8" } }
+        );
+      }
+
+      return NextResponse.json({
+        ok: true,
+        step: "IN_CALL",
+        language,
+        teluguPrompt: trackPrompt,
+      });
+    }
+
+    const confirmMsg = getLocalizedPromptText("confirm_critical", language);
     const isInConfirmStep =
-      isConfirmStepParam ||
+      step === "confirm" ||
       (activeCall?.patient_id === patient.id &&
         activeCall.step === "CONFIRM_CRITICAL");
 
-    // Handle false alarm cancellation during 2-step confirmation (works for both JSON & Twilio webhooks)
+    // Handle false alarm cancellation during 2-step confirmation
     if (isInConfirmStep && digit === "2") {
-      const cancelMsg =
-        "సరే అండీ, హెల్ప్‌లైన్ కాల్ రద్దు చేయబడింది. జాగ్రత్తగా ఉండండి.";
+      const cancelMsg = getLocalizedPromptText("cancel_false_alarm", language);
       const now = new Date().toISOString();
       await mutateStore((store) => {
         const pIdx = store.patients.findIndex((p) => p.id === patient.id);
@@ -196,7 +283,7 @@ export async function POST(req: NextRequest) {
           event_type: "FALSE_ALARM_CANCELLED",
           digit_pressed: "2",
           triage_level: "NORMAL",
-          summary: "Patient pressed 2 to cancel 2-step emergency confirmation.",
+          summary: `Patient pressed 2 to cancel 2-step emergency confirmation (${language.toUpperCase()}).`,
           timestamp: now,
         });
         if (store.activeCall && store.activeCall.patient_id === patient.id) {
@@ -209,13 +296,14 @@ export async function POST(req: NextRequest) {
         }
       });
       if (isTwilioForm) {
-        return new NextResponse(buildTwimlSay(cancelMsg), {
+        return new NextResponse(buildTwimlSay(cancelMsg, language), {
           headers: { "Content-Type": "text/xml; charset=utf-8" },
         });
       }
       return NextResponse.json({
         ok: true,
         step: "COMPLETED",
+        language,
         triage: "NORMAL",
         teluguPrompt: cancelMsg,
       });
@@ -226,11 +314,13 @@ export async function POST(req: NextRequest) {
       if (isTwilioForm) {
         const actionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
           patient.id
-        )}&step=confirm`;
+        )}&step=confirm&lang=${language}`;
         return new NextResponse(
           buildTwimlGather({
-            teluguPrompt: CONFIRM_CRITICAL_TELUGU,
+            teluguPrompt: confirmMsg,
             actionUrl,
+            language,
+            input: "dtmf",
           }),
           { headers: { "Content-Type": "text/xml; charset=utf-8" } }
         );
@@ -238,8 +328,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         step: "CONFIRM_CRITICAL",
+        language,
         triage: "CRITICAL",
-        teluguPrompt: CONFIRM_CRITICAL_TELUGU,
+        teluguPrompt: confirmMsg,
       });
     }
 
@@ -262,10 +353,11 @@ export async function POST(req: NextRequest) {
             if (store.activeCall && store.activeCall.patient_id === patient.id) {
               store.activeCall = {
                 ...store.activeCall,
+                language,
                 step: "CONFIRM_CRITICAL",
-                confirm_prompt: CONFIRM_CRITICAL_TELUGU,
+                confirm_prompt: confirmMsg,
                 pending_symptom: detectedSymptom,
-                last_response_telugu: CONFIRM_CRITICAL_TELUGU,
+                last_response_telugu: confirmMsg,
               };
             }
           });
@@ -274,11 +366,13 @@ export async function POST(req: NextRequest) {
         if (isTwilioForm) {
           const actionUrl = `${getAppBaseUrl()}/api/handle-key?patientId=${encodeURIComponent(
             patient.id
-          )}&step=confirm`;
+          )}&step=confirm&lang=${language}`;
           return new NextResponse(
             buildTwimlGather({
-              teluguPrompt: CONFIRM_CRITICAL_TELUGU,
+              teluguPrompt: confirmMsg,
               actionUrl,
+              language,
+              input: "dtmf",
             }),
             { headers: { "Content-Type": "text/xml; charset=utf-8" } }
           );
@@ -287,9 +381,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           ok: true,
           step: "CONFIRM_CRITICAL",
+          language,
           triage: "CRITICAL",
           reason: triage.reason,
-          teluguPrompt: CONFIRM_CRITICAL_TELUGU,
+          teluguPrompt: confirmMsg,
         });
       }
 
@@ -312,10 +407,9 @@ export async function POST(req: NextRequest) {
         spokenText ||
         "Critical symptom confirmed (Pressed 3 -> 1)";
 
-      const bridgeMsg =
-        "మీ కాల్‌ను వెంటనే 104 / 108 మెడికల్ హెల్ప్‌లైన్ డాక్టర్‌కు కలుపుతున్నాము. దయచేసి లైన్‌లో ఉండండి.";
+      const bridgeMsg = getLocalizedPromptText("helpline_bridge", language);
 
-      const urgentBody = `URGENT HELPLINE TRANSFER: ${patient.patient_name} (${patient.age}y, ${patient.village_area}) reported "${symptomSummary}". Diagnosis: ${patient.diagnosis}. Live call forwarded to ${helplineNumber}.`;
+      const urgentBody = `URGENT HELPLINE TRANSFER (${language.toUpperCase()}): ${patient.patient_name} (${patient.age}y, ${patient.village_area}) reported "${symptomSummary}". Diagnosis: ${patient.diagnosis}. Live call forwarded to ${helplineNumber}.`;
       const caretakerSend = await sendCaretakerMessage({
         to: patient.caretaker_phone,
         body: urgentBody,
@@ -340,7 +434,7 @@ export async function POST(req: NextRequest) {
           digit_pressed: digit ?? "1",
           spoken_text: spokenText || savedPendingSymptom,
           triage_level: "CRITICAL",
-          summary: `HELPLINE_FORWARDED (${helplineNumber}): ${symptomSummary}`,
+          summary: `HELPLINE_FORWARDED (${helplineNumber}, ${language.toUpperCase()}): ${symptomSummary}`,
           timestamp: now,
         });
         const newTransfer = {
@@ -387,7 +481,10 @@ export async function POST(req: NextRequest) {
 
       if (isTwilioForm) {
         return new NextResponse(
-          buildTwimlHelplineDial({ teluguBridgeMessage: bridgeMsg }),
+          buildTwimlHelplineDial({
+            teluguBridgeMessage: bridgeMsg,
+            language,
+          }),
           { headers: { "Content-Type": "text/xml; charset=utf-8" } }
         );
       }
@@ -395,6 +492,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         step: "FORWARDED_TO_HELPLINE",
+        language,
         triage: "CRITICAL",
         transfer,
         teluguPrompt: bridgeMsg,
@@ -403,10 +501,8 @@ export async function POST(req: NextRequest) {
 
     // NORMAL (Digit 1 or NORMAL spoken)
     if (triage.triage === "NORMAL") {
-      const okTelugu =
-        "ధన్యవాదాలు! మీరు మందులు వేసుకుని ఆరోగ్యంగా ఉన్నందుకు సంతోషం. జాగ్రత్తగా ఉండండి.";
-
-      const greenBody = `OK Update: ${patient.patient_name} (${patient.village_area}) completed ${patient.condition_track} voice check-in (Status: NORMAL).`;
+      const okMsg = getLocalizedPromptText("normal_ok", language);
+      const greenBody = `OK Update (${language.toUpperCase()}): ${patient.patient_name} (${patient.village_area}) completed ${patient.condition_track} voice check-in (Status: NORMAL).`;
       const caretakerSend = await sendCaretakerMessage({
         to: patient.caretaker_phone,
         body: greenBody,
@@ -431,7 +527,7 @@ export async function POST(req: NextRequest) {
           digit_pressed: digit,
           spoken_text: spokenText,
           triage_level: "NORMAL",
-          summary: `Check-in completed (${patient.condition_track}): Medicine taken / feeling fine.`,
+          summary: `Check-in completed (${patient.condition_track}, ${language.toUpperCase()}): Medicine taken / feeling fine.`,
           timestamp: now,
         });
         store.caretakerAlerts.unshift({
@@ -452,13 +548,13 @@ export async function POST(req: NextRequest) {
             ...store.activeCall,
             step: "COMPLETED",
             pending_symptom: undefined,
-            last_response_telugu: okTelugu,
+            last_response_telugu: okMsg,
           };
         }
       });
 
       if (isTwilioForm) {
-        return new NextResponse(buildTwimlSay(okTelugu), {
+        return new NextResponse(buildTwimlSay(okMsg, language), {
           headers: { "Content-Type": "text/xml; charset=utf-8" },
         });
       }
@@ -466,18 +562,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         step: "COMPLETED",
+        language,
         triage: "NORMAL",
-        teluguPrompt: okTelugu,
+        teluguPrompt: okMsg,
       });
     }
 
     // MILD_ISSUE (Digit 2 or mild discomfort / missed dose)
-    const mildTelugu =
-      "సరే అండీ, మేము మీ కుటుంబ సంరక్షకులకు సమాచారం పంపాము. రెండు గంటల్లో మళ్ళీ గుర్తు చేస్తాము.";
+    const mildMsg = getLocalizedPromptText("mild_issue", language);
     const mildNote =
       triage.matchedSymptom || spokenText || "Missed dose / mild discomfort";
 
-    const yellowBody = `Follow-Up Needed: ${patient.patient_name} (${patient.village_area}) reported "${mildNote}" during ${patient.condition_track} check-in. Please assist.`;
+    const yellowBody = `Follow-Up Needed (${language.toUpperCase()}): ${patient.patient_name} (${patient.village_area}) reported "${mildNote}" during ${patient.condition_track} check-in. Please assist.`;
     const caretakerSend = await sendCaretakerMessage({
       to: patient.caretaker_phone,
       body: yellowBody,
@@ -502,7 +598,7 @@ export async function POST(req: NextRequest) {
         digit_pressed: digit,
         spoken_text: spokenText,
         triage_level: "MILD_ISSUE",
-        summary: `Missed dose / mild side effect reported: ${mildNote}`,
+        summary: `Missed dose / mild side effect reported (${language.toUpperCase()}): ${mildNote}`,
         timestamp: now,
       });
       store.caretakerAlerts.unshift({
@@ -523,22 +619,23 @@ export async function POST(req: NextRequest) {
           ...store.activeCall,
           step: "COMPLETED",
           pending_symptom: undefined,
-          last_response_telugu: mildTelugu,
+          last_response_telugu: mildMsg,
         };
       }
     });
 
     if (isTwilioForm) {
-      return new NextResponse(buildTwimlSay(mildTelugu), {
-        headers: { "Content-Type": "text/xml" },
+      return new NextResponse(buildTwimlSay(mildMsg, language), {
+        headers: { "Content-Type": "text/xml; charset=utf-8" },
       });
     }
 
     return NextResponse.json({
       ok: true,
       step: "COMPLETED",
+      language,
       triage: "MILD_ISSUE",
-      teluguPrompt: mildTelugu,
+      teluguPrompt: mildMsg,
     });
   } catch (err) {
     const message =

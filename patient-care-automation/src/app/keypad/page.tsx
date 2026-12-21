@@ -5,8 +5,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, Phone, PhoneOff, Send, Volume2 } from "lucide-react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { resolveLocalAudioPath } from "@/lib/audio";
-import type { ActiveCallSession, CentralState } from "@/lib/types";
+import {
+  getAudioPath,
+  LANGUAGE_BCP47,
+  resolveLocalAudioPath,
+} from "@/lib/audio";
+import type {
+  ActiveCallSession,
+  CentralState,
+  SupportedLanguage,
+} from "@/lib/types";
 
 const KEYPAD_BUTTONS = [
   { digit: "1", sub: "అవును · OK" },
@@ -67,12 +75,16 @@ function stopSpeaking(): void {
   }
 }
 
-async function speakTelugu(text: string): Promise<void> {
+async function speakPrompt(
+  text: string,
+  lang: SupportedLanguage = "te",
+  directPath?: string
+): Promise<void> {
   if (typeof window === "undefined") return;
   stopSpeaking();
 
-  // 1. Prefer pre-generated Gemini Telugu WAV files in /public/audio/ (zero runtime cost)
-  const localPath = resolveLocalAudioPath(text);
+  // 1. Prefer pre-generated Gemini WAV files in /public/audio/ (zero runtime cost)
+  const localPath = directPath ?? resolveLocalAudioPath(text, lang);
   if (localPath) {
     const audio = new Audio(localPath);
     currentAudioEl = audio;
@@ -84,40 +96,42 @@ async function speakTelugu(text: string): Promise<void> {
     }
   }
 
-  // 2. Optional Sarvam TTS API fallback
-  try {
-    const res = await fetch("/api/state", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "TTS", text }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        provider: "sarvam" | "web_speech_fallback";
-        audioBase64?: string;
-        mimeType?: string;
-      };
-      if (data.provider === "sarvam" && data.audioBase64) {
-        const audio = new Audio(
-          `data:${data.mimeType || "audio/wav"};base64,${data.audioBase64}`
-        );
-        currentAudioEl = audio;
-        try {
-          await audio.play();
-          return;
-        } catch {
-          currentAudioEl = null;
+  // 2. Optional Sarvam TTS API fallback (Telugu)
+  if (lang === "te") {
+    try {
+      const res = await fetch("/api/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "TTS", text }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          provider: "sarvam" | "web_speech_fallback";
+          audioBase64?: string;
+          mimeType?: string;
+        };
+        if (data.provider === "sarvam" && data.audioBase64) {
+          const audio = new Audio(
+            `data:${data.mimeType || "audio/wav"};base64,${data.audioBase64}`
+          );
+          currentAudioEl = audio;
+          try {
+            await audio.play();
+            return;
+          } catch {
+            currentAudioEl = null;
+          }
         }
       }
+    } catch {
+      // Fall back to Web Speech API
     }
-  } catch {
-    // Fall back to Web Speech API
   }
 
   // 3. Browser Web Speech API fallback
   if ("speechSynthesis" in window) {
     const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "te-IN";
+    utter.lang = LANGUAGE_BCP47[lang];
     utter.rate = 0.92;
     const teVoice = window.speechSynthesis
       .getVoices()
@@ -152,6 +166,7 @@ function playBeep(freq = 750, duration = 0.14): void {
 
 export default function KeypadPage() {
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
+  const [selectedLangCallId, setSelectedLangCallId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [spokenText, setSpokenText] = useState("");
   const [listening, setListening] = useState(false);
@@ -202,27 +217,38 @@ export default function KeypadPage() {
       lastSpokenRef.current = "";
       return;
     }
-    const key = `${activeCall.call_id}:${activeCall.step}`;
+    const awaitingLang =
+      activeCall.step === "IN_CALL" &&
+      selectedLangCallId !== activeCall.call_id;
+    const callLang: SupportedLanguage = activeCall.language ?? "te";
+    const key = `${activeCall.call_id}:${activeCall.step}:${awaitingLang ? "lang" : callLang}`;
     if (key === lastSpokenRef.current) return;
 
-    if (activeCall.step === "IN_CALL") {
+    if (awaitingLang) {
       lastSpokenRef.current = key;
-      void speakTelugu(activeCall.telugu_prompt);
+      void speakPrompt(
+        "తెలుగు కోసం 1 నొక్కండి. हिंदी के लिए 2 दबाएँ। For English, press 3.",
+        "te",
+        getAudioPath("lang_menu")
+      );
+    } else if (activeCall.step === "IN_CALL") {
+      lastSpokenRef.current = key;
+      void speakPrompt(activeCall.telugu_prompt, callLang);
     } else if (
       activeCall.step === "CONFIRM_CRITICAL" &&
       activeCall.confirm_prompt
     ) {
       lastSpokenRef.current = key;
-      void speakTelugu(activeCall.confirm_prompt);
+      void speakPrompt(activeCall.confirm_prompt, callLang);
     } else if (
       (activeCall.step === "COMPLETED" ||
         activeCall.step === "FORWARDED_TO_HELPLINE") &&
       activeCall.last_response_telugu
     ) {
       lastSpokenRef.current = key;
-      void speakTelugu(activeCall.last_response_telugu);
+      void speakPrompt(activeCall.last_response_telugu, callLang);
     }
-  }, [activeCall]);
+  }, [activeCall, selectedLangCallId]);
 
   async function answerCall() {
     if (!activeCall || activeCall.step !== "RINGING") return;
@@ -269,6 +295,7 @@ export default function KeypadPage() {
         throw new Error(data?.error || "Could not end the call.");
       }
       lastSpokenRef.current = "";
+      setSelectedLangCallId(null);
       setInfoNote("Call cleared from the handset.");
       await pollState();
     } catch (err) {
@@ -306,6 +333,45 @@ export default function KeypadPage() {
       return;
     }
 
+    if (
+      activeCall.step === "IN_CALL" &&
+      selectedLangCallId !== activeCall.call_id
+    ) {
+      if (!["1", "2", "3"].includes(digit)) {
+        setInfoNote("Choose language: 1 Telugu · 2 Hindi · 3 English.");
+        return;
+      }
+      setBusy(true);
+      setInfoNote(null);
+      setErrorMsg(null);
+      try {
+        const res = await fetch("/api/handle-key", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            patientId: activeCall.patient_id,
+            step: "lang",
+            digit,
+          }),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          throw new Error(data?.error || "Could not set call language.");
+        }
+        setSelectedLangCallId(activeCall.call_id);
+        await pollState();
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Could not set call language."
+        );
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     setBusy(true);
     setInfoNote(null);
     setErrorMsg(null);
@@ -316,6 +382,7 @@ export default function KeypadPage() {
         body: JSON.stringify({
           patientId: activeCall.patient_id,
           digit,
+          lang: activeCall.language ?? "te",
         }),
       });
       if (!res.ok) {
@@ -341,6 +408,7 @@ export default function KeypadPage() {
       setInfoNote("Answer the ringing call first before speaking a reply.");
       return;
     }
+    const callLang: SupportedLanguage = activeCall.language ?? "te";
     setBusy(true);
     setInfoNote(null);
     setErrorMsg(null);
@@ -351,6 +419,7 @@ export default function KeypadPage() {
         body: JSON.stringify({
           patientId: activeCall.patient_id,
           spokenText: reply,
+          lang: callLang,
         }),
       });
       if (!res.ok) {
@@ -415,7 +484,7 @@ export default function KeypadPage() {
     }
 
     const rec = new SpeechRec();
-    rec.lang = "te-IN";
+    rec.lang = LANGUAGE_BCP47[activeCall?.language ?? "te"];
     setListening(true);
     rec.onresult = (e) => {
       const t = e.results?.[0]?.[0]?.transcript ?? "";
@@ -505,15 +574,27 @@ export default function KeypadPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          void speakTelugu(
+                        onClick={() => {
+                          const awaitingLang =
+                            activeCall.step === "IN_CALL" &&
+                            selectedLangCallId !== activeCall.call_id;
+                          if (awaitingLang) {
+                            void speakPrompt(
+                              "తెలుగు కోసం 1 నొక్కండి. हिंदी के लिए 2 दबाएँ। For English, press 3.",
+                              "te",
+                              getAudioPath("lang_menu")
+                            );
+                            return;
+                          }
+                          void speakPrompt(
                             activeCall.step === "CONFIRM_CRITICAL"
                               ? activeCall.confirm_prompt ||
                                   activeCall.telugu_prompt
                               : activeCall.last_response_telugu ||
-                                  activeCall.telugu_prompt
-                          )
-                        }
+                                  activeCall.telugu_prompt,
+                            activeCall.language ?? "te"
+                          );
+                        }}
                         className="inline-flex items-center gap-1 px-2 py-1 text-[0.8125rem] font-semibold bg-black/15 cursor-pointer"
                       >
                         <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -523,16 +604,26 @@ export default function KeypadPage() {
 
                     <p
                       className="text-[0.9375rem] font-medium leading-[1.55] max-h-[132px] overflow-y-auto pr-1"
-                      lang="te"
+                      lang={activeCall.language ?? "te"}
                     >
-                      {activeCall.step === "CONFIRM_CRITICAL"
-                        ? activeCall.confirm_prompt
-                        : activeCall.last_response_telugu ||
-                          activeCall.telugu_prompt}
+                      {activeCall.step === "IN_CALL" &&
+                      selectedLangCallId !== activeCall.call_id
+                        ? "తెలుగు కోసం 1 నొక్కండి. हिंदी के लिए 2 दबाएँ। For English, press 3."
+                        : activeCall.step === "CONFIRM_CRITICAL"
+                          ? activeCall.confirm_prompt
+                          : activeCall.last_response_telugu ||
+                            activeCall.telugu_prompt}
                     </p>
 
                     <div className="text-[0.8125rem] font-semibold pt-2 flex justify-between gap-2">
-                      {activeCall.step === "CONFIRM_CRITICAL" ? (
+                      {activeCall.step === "IN_CALL" &&
+                      selectedLangCallId !== activeCall.call_id ? (
+                        <>
+                          <span>1 Telugu</span>
+                          <span>2 Hindi</span>
+                          <span>3 English</span>
+                        </>
+                      ) : activeCall.step === "CONFIRM_CRITICAL" ? (
                         <>
                           <span>1 Connect 104</span>
                           <span>2 Cancel</span>

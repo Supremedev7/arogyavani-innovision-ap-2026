@@ -19,6 +19,7 @@ const jiti = createJiti(import.meta.url, {
 });
 
 const gemini = await jiti.import("../src/lib/gemini.ts");
+const audio = await jiti.import("../src/lib/audio.ts");
 const store = await jiti.import("../src/lib/store.ts");
 const telecom = await jiti.import("../src/lib/telecom.ts");
 const handleKeyRoute = await jiti.import("../src/app/api/handle-key/route.ts");
@@ -357,25 +358,69 @@ describe("telecom TwiML and signature helpers", () => {
     delete process.env.TWILIO_AUTH_TOKEN;
   });
 
-  it("ships clean RIFF/WAVE audio files without trailing metadata chunks", () => {
+  it("ships clean RIFF/WAVE audio files across TE, HI, EN, and lang_menu without trailing metadata chunks", () => {
     const audioDir = path.resolve(__dirname, "../public/audio");
-    const files = fs.readdirSync(audioDir).filter((f) => f.endsWith(".wav"));
-    assert.equal(files.length, 9);
-    for (const file of files) {
-      const buf = fs.readFileSync(path.join(audioDir, file));
-      assert.equal(buf.toString("ascii", 0, 4), "RIFF", file);
-      assert.equal(buf.toString("ascii", 8, 12), "WAVE", file);
-      assert.equal(buf.readUInt32LE(4), buf.length - 8, `${file} RIFF size`);
-      let off = 12;
-      const chunkIds = [];
-      while (off + 8 <= buf.length) {
-        const id = buf.toString("ascii", off, off + 4);
-        const sz = buf.readUInt32LE(off + 4);
-        chunkIds.push(id);
-        off += 8 + sz + (sz % 2);
+    const expectedFiles = [
+      "lang_menu.wav",
+      "daily_medicine.wav",
+      "post_discharge.wav",
+      "long_term_cancer.wav",
+      "confirm_critical.wav",
+      "helpline_bridge.wav",
+      "cancel_false_alarm.wav",
+      "normal_ok.wav",
+      "mild_issue.wav",
+      "no_answer.wav",
+    ];
+    for (const rel of expectedFiles) {
+      const checkTargets =
+        rel === "lang_menu.wav"
+          ? [rel]
+          : [rel, path.join("hi", rel), path.join("en", rel)];
+      for (const target of checkTargets) {
+        const fullPath = path.join(audioDir, target);
+        assert.ok(fs.existsSync(fullPath), `Missing audio file: ${target}`);
+        const buf = fs.readFileSync(fullPath);
+        assert.equal(buf.toString("ascii", 0, 4), "RIFF", target);
+        assert.equal(buf.toString("ascii", 8, 12), "WAVE", target);
+        assert.equal(buf.readUInt32LE(4), buf.length - 8, `${target} RIFF size`);
+        let off = 12;
+        const chunkIds = [];
+        while (off + 8 <= buf.length) {
+          const id = buf.toString("ascii", off, off + 4);
+          const sz = buf.readUInt32LE(off + 4);
+          chunkIds.push(id);
+          off += 8 + sz + (sz % 2);
+        }
+        assert.deepEqual(chunkIds, ["fmt ", "data"], `${target} chunks`);
       }
-      assert.deepEqual(chunkIds, ["fmt ", "data"], `${file} chunks`);
     }
+  });
+
+  it("resolves localized audio paths and handles Hindi negation accurately", async () => {
+    assert.equal(audio.getAudioPath("lang_menu"), "/audio/lang_menu.wav");
+    assert.equal(
+      audio.getAudioPath("daily_medicine", "hi"),
+      "/audio/hi/daily_medicine.wav"
+    );
+    assert.equal(
+      audio.getAudioPath("post_discharge", "en"),
+      "/audio/en/post_discharge.wav"
+    );
+
+    const recovery = makePatient("POST_DISCHARGE");
+    const hindiNegated = await gemini.classifySpokenSymptom({
+      patient: recovery,
+      spokenText: "बुखार नहीं है",
+    });
+    assert.notEqual(hindiNegated.triage, "CRITICAL");
+
+    const cancer = makePatient("LONG_TERM_CANCER");
+    const hindiPersistent = await gemini.classifySpokenSymptom({
+      patient: cancer,
+      spokenText: "मुझे लगातार उल्टी रुक नहीं रही",
+    });
+    assert.equal(hindiPersistent.triage, "CRITICAL");
   });
 
   it("parses urlencoded Twilio form parameters faithfully including empty values", async () => {
@@ -661,7 +706,7 @@ describe("API routes end-to-end flows", () => {
     );
     assert.ok(
       xml.includes(
-        `action="https://example.test/api/handle-key?patientId=${encodeURIComponent(patient.id)}"`
+        `action="https://example.test/api/handle-key?patientId=${encodeURIComponent(patient.id)}&amp;lang=te"`
       )
     );
 
@@ -737,6 +782,106 @@ describe("API routes end-to-end flows", () => {
     assert.equal(keyRes.status, 200);
     const keyXml = await keyRes.text();
     assert.ok(keyXml.includes("normal_ok.wav"));
+
+    clearExternalEnv();
+  });
+
+  it("plays trilingual language menu and routes Telugu (1), Hindi (2), and English (3) audio flows", async () => {
+    clearExternalEnv();
+    await store.resetCentralState();
+
+    // DAILY_MEDICINE -> opening menu -> choose Hindi (2) -> buttons-only /audio/hi/daily_medicine.wav
+    const medRes = await hospitalEntryRoute.POST(
+      makeJsonReq("https://example.test/api/hospital-entry", {
+        presetId: "preset_1_medicine",
+      })
+    );
+    const { patient: medPat } = await medRes.json();
+
+    const menuRes = await twimlCheckinRoute.POST(
+      makeFormReq(
+        `https://example.test/api/twiml/checkin?patientId=${encodeURIComponent(medPat.id)}&track=DAILY_MEDICINE&step=lang`,
+        { CallSid: "CA123" }
+      )
+    );
+    assert.equal(menuRes.status, 200);
+    const menuXml = await menuRes.text();
+    assert.ok(menuXml.includes("lang_menu.wav"));
+    assert.ok(menuXml.includes('input="dtmf"'));
+
+    const medLangRes = await handleKeyRoute.POST(
+      makeFormReq(
+        `https://example.test/api/handle-key?patientId=${encodeURIComponent(medPat.id)}&step=lang&track=DAILY_MEDICINE`,
+        { Digits: "2" }
+      )
+    );
+    assert.equal(medLangRes.status, 200);
+    const medLangXml = await medLangRes.text();
+    assert.ok(medLangXml.includes("/audio/hi/daily_medicine.wav"));
+    assert.ok(medLangXml.includes('input="dtmf"'));
+
+    // Pressing 1 after choosing Hindi plays /audio/hi/normal_ok.wav
+    const hiOkRes = await handleKeyRoute.POST(
+      makeFormReq(
+        `https://example.test/api/handle-key?patientId=${encodeURIComponent(medPat.id)}&lang=hi`,
+        { Digits: "1" }
+      )
+    );
+    assert.equal(hiOkRes.status, 200);
+    assert.ok((await hiOkRes.text()).includes("/audio/hi/normal_ok.wav"));
+
+    // LONG_TERM_CANCER -> Choose English (3) -> plays /audio/en/long_term_cancer.wav and 3 -> 2 cancels in English
+    const cancerRes = await hospitalEntryRoute.POST(
+      makeJsonReq("https://example.test/api/hospital-entry", {
+        presetId: "preset_3_cancer",
+      })
+    );
+    const { patient: cancerPat } = await cancerRes.json();
+
+    const cancerLangRes = await handleKeyRoute.POST(
+      makeFormReq(
+        `https://example.test/api/handle-key?patientId=${encodeURIComponent(cancerPat.id)}&step=lang&track=LONG_TERM_CANCER`,
+        { Digits: "3" }
+      )
+    );
+    assert.equal(cancerLangRes.status, 200);
+    const cancerLangXml = await cancerLangRes.text();
+    assert.ok(cancerLangXml.includes("/audio/en/long_term_cancer.wav"));
+    assert.ok(cancerLangXml.includes('input="dtmf speech"'));
+
+    const urgentRes = await handleKeyRoute.POST(
+      makeFormReq(
+        `https://example.test/api/handle-key?patientId=${encodeURIComponent(cancerPat.id)}&lang=en`,
+        { Digits: "3" }
+      )
+    );
+    assert.equal(urgentRes.status, 200);
+    const urgentXml = await urgentRes.text();
+    assert.ok(urgentXml.includes("/audio/en/confirm_critical.wav"));
+    assert.ok(urgentXml.includes("step=confirm"));
+
+    const cancelEnRes = await handleKeyRoute.POST(
+      makeFormReq(
+        `https://example.test/api/handle-key?patientId=${encodeURIComponent(cancerPat.id)}&step=confirm&lang=en`,
+        { Digits: "2" }
+      )
+    );
+    assert.equal(cancelEnRes.status, 200);
+    assert.ok(
+      (await cancelEnRes.text()).includes("/audio/en/cancel_false_alarm.wav")
+    );
+
+    // Invalid/silent language retry defaults safely to Telugu (te)
+    const fallbackLang = await handleKeyRoute.POST(
+      makeFormReq(
+        `https://example.test/api/handle-key?patientId=${encodeURIComponent(medPat.id)}&step=lang&retry=1`,
+        { Digits: "9" }
+      )
+    );
+    assert.equal(fallbackLang.status, 200);
+    const fallbackXml = await fallbackLang.text();
+    assert.ok(fallbackXml.includes("/audio/daily_medicine.wav"));
+    assert.ok(!fallbackXml.includes("/audio/hi/"));
 
     clearExternalEnv();
   });

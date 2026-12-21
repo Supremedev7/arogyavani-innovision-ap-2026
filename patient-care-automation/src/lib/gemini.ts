@@ -24,6 +24,12 @@ const PERSISTENT_NON_NEGATION_PHRASES = [
   "తగ్గట్లేదు",
   "agadam ledu",
   "taggadam ledu",
+  "रुक नहीं",
+  "बंद नहीं",
+  "कम नहीं",
+  "लगातार",
+  "ruk nahi",
+  "band nahi",
   "not stopping",
   "won't stop",
   "wont stop",
@@ -37,6 +43,8 @@ const ENGLISH_PRE_NEGATION =
   /\b(?:no|not|without|never|don't|dont|doesn't|doesnt|haven't|havent|hasn't|hasnt|free\s+of|denied|denies)\b/i;
 const ENGLISH_POST_NEGATION = /^\s*(?:free|gone|absent|subsided|resolved)\b/i;
 const TELUGU_POST_NEGATION = /(?:లేదు|లేవు|కాదు|లేకుండా|తగ్గింది|తగ్గాయి|పోయింది)/;
+const HINDI_POST_NEGATION = /(?:नहीं\s*है|नहीं\s*हैं|नहीं|नही|बंद\s*है|कम\s*हो\s*गया|ठीक\s*है|खत्म)/;
+const HINDI_PRE_NEGATION = /(?:बिना|कोई\s+नहीं)/;
 
 const NORMAL_HINTS = [
   "ok",
@@ -49,6 +57,11 @@ const NORMAL_HINTS = [
   "బాగుంది",
   "బాగున్నాను",
   "వేసుకున్నాను",
+  "ठीक",
+  "अच्छा",
+  "अच्छी",
+  "ले ली",
+  "ली है",
 ];
 
 const NORMAL_NEGATION_TERMS = [
@@ -59,6 +72,9 @@ const NORMAL_NEGATION_TERMS = [
   "లేదు",
   "లేవు",
   "కాదు",
+  "नहीं",
+  "नही",
+  "खराब",
   "bad",
   "unwell",
   "worse",
@@ -101,9 +117,12 @@ function isKeywordNegated(
     return false;
   }
 
-  // English pre-negation (e.g. "no fever", "without chest pain", "don't have fever")
-  const beforeClause = before.split(/[,;.!?\n]|మరియు|\band\b|\bbut\b/).pop() ?? "";
-  if (ENGLISH_PRE_NEGATION.test(beforeClause)) {
+  // English/Hindi pre-negation (e.g. "no fever", "without chest pain", "बिना बुखार")
+  const beforeClause = before.split(/[,;.!?\n।]|మరియు|और|\band\b|\bbut\b/).pop() ?? "";
+  if (
+    ENGLISH_PRE_NEGATION.test(beforeClause) ||
+    HINDI_PRE_NEGATION.test(beforeClause)
+  ) {
     return true;
   }
 
@@ -115,6 +134,12 @@ function isKeywordNegated(
   // Telugu post-negation (e.g. "జ్వరం లేదు", "నొప్పి లేదు")
   const afterMatch = TELUGU_POST_NEGATION.exec(after);
   if (afterMatch && afterMatch.index <= 16) {
+    return true;
+  }
+
+  // Hindi post-negation (e.g. "बुखार नहीं है", "दर्द नहीं")
+  const hindiAfterMatch = HINDI_POST_NEGATION.exec(after);
+  if (hindiAfterMatch && hindiAfterMatch.index <= 16) {
     return true;
   }
 
