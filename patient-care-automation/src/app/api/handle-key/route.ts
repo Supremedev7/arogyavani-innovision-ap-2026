@@ -15,7 +15,9 @@ import {
   inspectTwilioWebhookRequest,
   parseTwilioFormParams,
   sendCaretakerMessage,
+  verifyUnsignedTwilioVoiceCall,
 } from "@/lib/telecom";
+import type { WebhookDiagnostic } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -44,36 +46,58 @@ export async function POST(req: NextRequest) {
     let confirmed = req.nextUrl.searchParams.get("confirmed") === "true";
     let isConfirmStepParam = stepParam === "confirm";
 
+    let cachedState: Awaited<ReturnType<typeof getCentralState>> | null = null;
+    let twilioAuthMode: WebhookDiagnostic["authMode"] | null = null;
+
     if (isTwilioForm) {
       const formParams = await parseTwilioFormParams(req);
       const inspection = inspectTwilioWebhookRequest(req, formParams);
+      twilioAuthMode = inspection.authMode;
 
       if (!inspection.valid) {
-        try {
-          after(async () => {
-            try {
-              await recordWebhookDiagnostic({
-                path: inspection.path,
-                method: inspection.method,
-                status: 403,
-                hasSignature: inspection.hasSignature,
-                hasSettingsHeader: inspection.hasSettingsHeader,
-                algorithm: inspection.algorithm,
-                candidateCount: inspection.candidateCount,
-                matched: false,
-                formKeys: inspection.formKeys,
-              });
-            } catch {
-              // Non-fatal diagnostic write failure
-            }
+        if (
+          !inspection.hasSignature &&
+          formParams.CallSid &&
+          formParams.AccountSid
+        ) {
+          cachedState = await getCentralState();
+          const verifiedMode = await verifyUnsignedTwilioVoiceCall({
+            formParams,
+            hasSignature: inspection.hasSignature,
+            knownCallSid: cachedState.activeCall?.twilio_call_sid,
           });
-        } catch {
-          // Skip outside Next.js request scope
+          if (verifiedMode) {
+            twilioAuthMode = verifiedMode;
+          }
         }
-        return NextResponse.json(
-          { error: "Invalid Twilio webhook signature" },
-          { status: 403 }
-        );
+        if (twilioAuthMode === "REJECTED") {
+          try {
+            after(async () => {
+              try {
+                await recordWebhookDiagnostic({
+                  path: inspection.path,
+                  method: inspection.method,
+                  status: 403,
+                  hasSignature: inspection.hasSignature,
+                  hasSettingsHeader: inspection.hasSettingsHeader,
+                  algorithm: inspection.algorithm,
+                  candidateCount: inspection.candidateCount,
+                  matched: false,
+                  authMode: "REJECTED",
+                  formKeys: inspection.formKeys,
+                });
+              } catch {
+                // Non-fatal diagnostic write failure
+              }
+            });
+          } catch {
+            // Skip outside Next.js request scope
+          }
+          return NextResponse.json(
+            { error: "Invalid Twilio webhook signature" },
+            { status: 403 }
+          );
+        }
       }
 
       if (!patientId) {
@@ -88,6 +112,29 @@ export async function POST(req: NextRequest) {
       digit = typeof d === "string" ? d.trim() : undefined;
       spokenText =
         typeof s === "string" ? s.trim().slice(0, 500) : undefined;
+
+      try {
+        after(async () => {
+          try {
+            await recordWebhookDiagnostic({
+              path: inspection.path,
+              method: inspection.method,
+              status: 200,
+              hasSignature: inspection.hasSignature,
+              hasSettingsHeader: inspection.hasSettingsHeader,
+              algorithm: inspection.algorithm,
+              candidateCount: inspection.candidateCount,
+              matched: true,
+              authMode: twilioAuthMode ?? "SIGNATURE",
+              formKeys: inspection.formKeys,
+            });
+          } catch {
+            // Non-fatal diagnostic write failure
+          }
+        });
+      } catch {
+        // Skip outside Next.js request scope
+      }
     } else {
       let raw: unknown;
       try {
@@ -112,7 +159,7 @@ export async function POST(req: NextRequest) {
       isConfirmStepParam = isConfirmStepParam || parsed.data.step === "confirm";
     }
 
-    const state = await getCentralState();
+    const state = cachedState ?? (await getCentralState());
     const patient = state.patients.find((p) => p.id === patientId);
     if (!patient) {
       return NextResponse.json(

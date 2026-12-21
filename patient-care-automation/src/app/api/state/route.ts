@@ -30,9 +30,18 @@ const StateActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("RESET_DEMO") }),
 ]);
 
+function sanitizeStateForClient(
+  state: Awaited<ReturnType<typeof getCentralState>>
+) {
+  if (!state.activeCall) return state;
+  const publicCall = { ...state.activeCall };
+  delete publicCall.twilio_call_sid;
+  return { ...state, activeCall: publicCall };
+}
+
 export async function GET() {
   const state = await getCentralState();
-  return NextResponse.json(state, {
+  return NextResponse.json(sanitizeStateForClient(state), {
     headers: {
       "Cache-Control": "no-store, no-cache, must-revalidate",
     },
@@ -73,12 +82,18 @@ export async function POST(req: NextRequest) {
           step: "IN_CALL",
         });
       }
-      return NextResponse.json({ ok: true, state: await getCentralState() });
+      return NextResponse.json({
+        ok: true,
+        state: sanitizeStateForClient(await getCentralState()),
+      });
     }
 
     if (payload.action === "DISMISS_CALL") {
       await setActiveCallSession(null);
-      return NextResponse.json({ ok: true, state: await getCentralState() });
+      return NextResponse.json({
+        ok: true,
+        state: sanitizeStateForClient(await getCentralState()),
+      });
     }
 
     if (payload.action === "MARK_HELPLINE_CONNECTED") {
@@ -92,7 +107,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         transfer: updated,
-        state: await getCentralState(),
+        state: sanitizeStateForClient(await getCentralState()),
       });
     }
 
@@ -110,7 +125,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         alert: updated,
-        state: await getCentralState(),
+        state: sanitizeStateForClient(await getCentralState()),
       });
     }
 

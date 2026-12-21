@@ -107,6 +107,7 @@ export interface WebhookDiagnostic {
   algorithm: string;
   candidateCount: number;
   matched: boolean;
+  authMode?: "SIGNATURE" | "CALL_SID_MATCH" | "TWILIO_API_VERIFY" | "DEV_OPEN" | "REJECTED";
   formKeys: string[];
   timestamp: string;
 }

@@ -649,6 +649,9 @@ export default function LiveCallPage() {
                   </p>
                   <p className="opacity-80 tabular-nums">
                     sig={String(centralState.lastWebhookEvent.hasSignature)} ·{" "}
+                    {centralState.lastWebhookEvent.authMode
+                      ? `auth=${centralState.lastWebhookEvent.authMode} · `
+                      : ""}
                     alg={centralState.lastWebhookEvent.algorithm} ·{" "}
                     {new Date(
                       centralState.lastWebhookEvent.timestamp

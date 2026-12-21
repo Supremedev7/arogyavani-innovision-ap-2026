@@ -667,4 +667,77 @@ describe("API routes end-to-end flows", () => {
 
     clearExternalEnv();
   });
+
+  it("allows unsigned Twilio Voice webhook only when AccountSid and active CallSid match (never on forged signature)", async () => {
+    clearExternalEnv();
+    await store.resetCentralState();
+    process.env.TWILIO_ACCOUNT_SID = "AC00000000000000000000000000000000";
+    process.env.TWILIO_AUTH_TOKEN = "twilio-test-auth-token";
+
+    const entryRes = await hospitalEntryRoute.POST(
+      makeJsonReq("https://example.test/api/hospital-entry", {
+        presetId: "preset_1_medicine",
+      })
+    );
+    const { patient } = await entryRes.json();
+    const activeSid = "CA11111111111111111111111111111111";
+
+    await store.mutateStore((s) => {
+      if (s.activeCall) s.activeCall.twilio_call_sid = activeSid;
+    });
+
+    const webhookUrl = `https://example.test/api/twiml/checkin?patientId=${encodeURIComponent(patient.id)}&track=DAILY_MEDICINE`;
+
+    // Wrong AccountSid -> 403
+    const badAcc = await twimlCheckinRoute.POST(
+      makeFormReq(webhookUrl, {
+        AccountSid: "AC99999999999999999999999999999999",
+        CallSid: activeSid,
+      })
+    );
+    assert.equal(badAcc.status, 403);
+
+    // Forged signature header -> 403 (never falls back!)
+    const forgedSig = await twimlCheckinRoute.POST(
+      makeFormReq(
+        webhookUrl,
+        {
+          AccountSid: process.env.TWILIO_ACCOUNT_SID,
+          CallSid: activeSid,
+        },
+        { "x-twilio-signature": "forged-sig" }
+      )
+    );
+    assert.equal(forgedSig.status, 403);
+
+    // Real Twilio unsigned webhook matching AccountSid + active CallSid -> 200 TwiML
+    const okRes = await twimlCheckinRoute.POST(
+      makeFormReq(webhookUrl, {
+        AccountSid: process.env.TWILIO_ACCOUNT_SID,
+        CallSid: activeSid,
+        Direction: "outbound-api",
+        CallStatus: "in-progress",
+      })
+    );
+    assert.equal(okRes.status, 200);
+    const xml = await okRes.text();
+    assert.ok(xml.includes("<Play>https://example.test/audio/daily_medicine.wav</Play>"));
+
+    // Same CallSid-verified fallback allows keypad callback on /api/handle-key
+    const keyRes = await handleKeyRoute.POST(
+      makeFormReq(
+        `https://example.test/api/handle-key?patientId=${encodeURIComponent(patient.id)}`,
+        {
+          AccountSid: process.env.TWILIO_ACCOUNT_SID,
+          CallSid: activeSid,
+          Digits: "1",
+        }
+      )
+    );
+    assert.equal(keyRes.status, 200);
+    const keyXml = await keyRes.text();
+    assert.ok(keyXml.includes("normal_ok.wav"));
+
+    clearExternalEnv();
+  });
 });

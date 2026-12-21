@@ -112,6 +112,7 @@ export function inspectTwilioWebhookRequest(
   formParams: Record<string, string>
 ): {
   valid: boolean;
+  authMode: "SIGNATURE" | "DEV_OPEN" | "REJECTED";
   path: string;
   method: string;
   hasSignature: boolean;
@@ -127,13 +128,25 @@ export function inspectTwilioWebhookRequest(
   );
   const algorithm = twilio.getSignatureAlgorithm(settingsHeader);
   const formKeys = Object.keys(formParams).sort();
+  const hasAuthToken = Boolean(process.env.TWILIO_AUTH_TOKEN?.trim());
   const valid = validateTwilioSignature({
     url: urls,
     signature,
     formParams,
     algorithm,
   });
+  const authMode: "SIGNATURE" | "DEV_OPEN" | "REJECTED" = valid
+    ? hasAuthToken
+      ? "SIGNATURE"
+      : "DEV_OPEN"
+    : "REJECTED";
   if (!valid) {
+    const headerNames: string[] = [];
+    req.headers.forEach((_val, key) => {
+      if (/twilio|sig|auth|forwarded|host|user-agent/i.test(key)) {
+        headerNames.push(key);
+      }
+    });
     console.error("[twilio-sig-mismatch]", {
       path: req.nextUrl.pathname,
       search: req.nextUrl.search,
@@ -143,10 +156,12 @@ export function inspectTwilioWebhookRequest(
       algorithm,
       candidateUrls: urls,
       formKeys,
+      headerNames: headerNames.sort(),
     });
   }
   return {
     valid,
+    authMode,
     path: req.nextUrl.pathname,
     method: req.method || "POST",
     hasSignature: Boolean(signature),
@@ -155,6 +170,52 @@ export function inspectTwilioWebhookRequest(
     candidateCount: urls.length,
     formKeys,
   };
+}
+
+/**
+ * Fallback verification ONLY when a real Twilio outbound Voice webhook omits
+ * X-Twilio-Signature (never bypassed if a forged signature header is present).
+ * Verifies exact AccountSid + 128-bit active CallSid match (or Twilio REST API check).
+ */
+export async function verifyUnsignedTwilioVoiceCall(params: {
+  formParams: Record<string, string>;
+  hasSignature: boolean;
+  knownCallSid?: string | null;
+}): Promise<"CALL_SID_MATCH" | "TWILIO_API_VERIFY" | null> {
+  if (params.hasSignature) return null;
+
+  const expectedAccountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const incomingAccountSid = params.formParams.AccountSid?.trim();
+  const incomingCallSid = params.formParams.CallSid?.trim();
+
+  if (
+    !expectedAccountSid ||
+    incomingAccountSid !== expectedAccountSid ||
+    !incomingCallSid ||
+    !/^CA[0-9a-fA-F]{32}$/.test(incomingCallSid)
+  ) {
+    return null;
+  }
+
+  if (params.knownCallSid && params.knownCallSid === incomingCallSid) {
+    return "CALL_SID_MATCH";
+  }
+
+  const client = getTwilioClient();
+  if (!client) return null;
+
+  try {
+    const call = await client.calls(incomingCallSid).fetch();
+    const isActiveOutbound =
+      call.accountSid === expectedAccountSid &&
+      (call.direction ?? "").startsWith("outbound") &&
+      (call.status === "queued" ||
+        call.status === "ringing" ||
+        call.status === "in-progress");
+    return isActiveOutbound ? "TWILIO_API_VERIFY" : null;
+  } catch {
+    return null;
+  }
 }
 
 export function verifyTwilioWebhookRequest(
