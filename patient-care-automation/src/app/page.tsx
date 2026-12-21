@@ -6,6 +6,7 @@ import {
   PhoneCall,
 } from "lucide-react";
 import { CheckInPreview } from "@/components/CheckInPreview";
+import { IntroVideoShowcase } from "@/components/IntroVideoShowcase";
 import {
   HeroSignalArchitectureSvg,
   VoicePipelineDiagramSvg,
@@ -134,6 +135,9 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Antigravity-style near-full-bleed scroll-scaled intro video */}
+      <IntroVideoShowcase />
 
       {/* What We Built — Strictly ONLY what is implemented & working */}
       <section className="max-w-[1280px] mx-auto px-6 sm:px-10 lg:px-12 py-10 lg:py-14 space-y-8">
