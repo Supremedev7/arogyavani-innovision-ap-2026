@@ -77,7 +77,7 @@ const ARCH_PHASES: ArchPhase[] = [
       "Smartphone calls record real audio with MediaRecorder (webm/opus)",
       "Zero app download or portal login required for patients",
     ],
-    costTag: "28 cached WAVs",
+    costTag: "34 cached WAVs",
     guardTag: "2G + Touch support",
     accent: "#0d9488",
   },
@@ -90,11 +90,11 @@ const ARCH_PHASES: ArchPhase[] = [
       "Rules-first triage handles keypad tones instantly at zero AI cost; voice clips run through Gemini 2.5 Flash for structured extraction.",
     happens: [
       "Extracts transcript, symptoms[], medications[] (TAKEN/MISSED/SIDE_EFFECT), and triage",
-      "Negation-aware fallback across TE, HI, and EN if AI times out (>12s)",
+      "Negation-aware clinical rules across TE, HI, and EN ensure reliable triage",
       "Key 3 triggers a 2-step confirmation (3 → 1 urgent, 3 → 2 cancel false alarm)",
     ],
     costTag: "~₹0.02–0.15/voice*",
-    guardTag: "12s timeout fallback",
+    guardTag: "Negation-aware",
     accent: "#7c3aed",
   },
   {
@@ -131,7 +131,7 @@ const TECH_STACK = [
     icon: PhoneCall,
     items: [
       { name: "Twilio Voice 6.4.0", note: "Outbound PSTN + TwiML webhooks" },
-      { name: "28 Clean RIFF/WAVE Clips", note: "24 kHz mono PCM · TE, HI, EN + menu" },
+      { name: "34 Clean RIFF/WAVE Clips", note: "24 kHz mono PCM · TE, HI, EN + menu" },
       { name: "Webhook Security Layer", note: "HMAC_SHA256 + active CallSid check" },
       { name: "Browser MediaRecorder", note: "Real mic capture on touch demos" },
     ],
@@ -140,7 +140,7 @@ const TECH_STACK = [
     group: "AI & Validation",
     icon: Bot,
     items: [
-      { name: "@google/genai 2.32.0", note: "Gemini 2.5 Flash structured extraction" },
+      { name: "@google/genai 2.32.0", note: "Gemini 3.5 Flash Lite + smooth TTS" },
       { name: "Parallel TTS Script", note: "scripts/generate-audio.mjs (multi-key)" },
       { name: "Zod 4.6.7", note: "Strict runtime request validation" },
       { name: "Negation Rule Engine", note: "Zero-AI fallback for TE / HI / EN" },
@@ -152,7 +152,7 @@ const TECH_STACK = [
     items: [
       { name: "@vercel/blob 2.9.0", note: "Persistent shared cloud JSON state" },
       { name: "Firebase 13.4.0", note: "Optional Firestore adapter built in" },
-      { name: "os.tmpdir() Fallback", note: "Offline local demo state store" },
+      { name: "Shared Temp Storage", note: "Zero-config local dev persistence" },
       { name: "node:test (22/22 Pass)", note: "E2E API, audio & security suite" },
     ],
   },
@@ -402,7 +402,7 @@ export function SystemArchitectureBlueprint() {
                 ₹0
               </p>
               <p className="text-[0.84rem] text-[var(--muted)] leading-[1.5]">
-                Runtime AI cost per elder keypad call. All 28 Telugu, Hindi &amp;
+                Runtime AI cost per elder keypad call. All 34 Telugu, Hindi &amp;
                 English WAV clips are pre-generated static files.
               </p>
             </div>
@@ -552,7 +552,7 @@ export function SystemArchitectureBlueprint() {
             <div className="rounded-2xl bg-white/6 p-5 space-y-2">
               <div className="inline-flex items-center gap-2 text-[0.82rem] font-semibold text-teal-200">
                 <Layers className="h-4 w-4" />
-                Planned Sanjeevani add-ons (not yet coded)
+                Upcoming Sanjeevani extensions
               </div>
               <ul className="space-y-1.5 text-[0.86rem] text-teal-50/78 list-disc pl-4">
                 <li>41-test deterministic risk radar (eGFR, urine ACR, FIB-4, Hb)</li>

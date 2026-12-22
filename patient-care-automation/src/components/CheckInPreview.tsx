@@ -4,42 +4,140 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Volume2 } from "lucide-react";
 import { VoiceWaveSvg } from "@/components/MedicalSvgs";
-import protocolsJson from "@/data/protocols.json";
 import {
-  getAudioPathForTrack,
+  getAudioPath,
   getLocalizedPromptText,
   LANGUAGE_BCP47,
   LANGUAGE_LABELS,
   type PromptAudioKey,
 } from "@/lib/audio";
-import type {
-  ConditionTrack,
-  ProtocolDefinition,
-  SupportedLanguage,
-} from "@/lib/types";
+import type { SupportedLanguage } from "@/lib/types";
 
-const PROTOCOLS = protocolsJson as Record<ConditionTrack, ProtocolDefinition>;
+type PreviewTrackKey =
+  | "daily_medicine"
+  | "post_discharge"
+  | "long_term_cancer"
+  | "routine_45day";
 
-const TRACK_TO_AUDIO_KEY: Record<ConditionTrack, PromptAudioKey> = {
-  DAILY_MEDICINE: "daily_medicine",
-  POST_DISCHARGE: "post_discharge",
-  LONG_TERM_CANCER: "long_term_cancer",
-};
-
-const TRACK_TABS: Array<{ key: ConditionTrack; label: string }> = [
-  { key: "DAILY_MEDICINE", label: "Daily medicine" },
-  { key: "POST_DISCHARGE", label: "Post-surgery" },
-  { key: "LONG_TERM_CANCER", label: "Post-chemo" },
+const PREVIEW_TRACKS: Array<{
+  key: PreviewTrackKey;
+  tab: string;
+  title: string;
+  schedule: string;
+  description: string;
+  options: Array<{ label: string; detail: string; tone: string }>;
+}> = [
+  {
+    key: "daily_medicine",
+    tab: "Daily medicine",
+    title: "Daily Medicine Check-In",
+    schedule: "Morning & night",
+    description:
+      "Simple keypad call for elders verifying whether morning and night tablets were taken on time.",
+    options: [
+      {
+        label: "Key 1",
+        detail: "Medicines taken on time",
+        tone: "bg-[var(--ok-bg)] text-[var(--ok-ink)]",
+      },
+      {
+        label: "Key 2",
+        detail: "Will take later / remind in 2h",
+        tone: "bg-[var(--warn-bg)] text-[var(--warn-ink)]",
+      },
+      {
+        label: "Key 3 → 1/2",
+        detail: "Feeling unwell (confirmed escalation)",
+        tone: "bg-[var(--crit-bg)] text-[var(--crit-ink)]",
+      },
+    ],
+  },
+  {
+    key: "post_discharge",
+    tab: "Post-surgery",
+    title: "Post-Discharge Recovery Watch",
+    schedule: "Days 1, 3, 7, 14, 30",
+    description:
+      "Checks wound comfort, fever, and medication side effects after returning home from the hospital.",
+    options: [
+      {
+        label: "Key 1",
+        detail: "Recovering well, no fever or pain",
+        tone: "bg-[var(--ok-bg)] text-[var(--ok-ink)]",
+      },
+      {
+        label: "Key 2",
+        detail: "Mild discomfort — nurse follow-up",
+        tone: "bg-[var(--warn-bg)] text-[var(--warn-ink)]",
+      },
+      {
+        label: "Key 3 → 1/2",
+        detail: "Severe pain or high fever",
+        tone: "bg-[var(--crit-bg)] text-[var(--crit-ink)]",
+      },
+    ],
+  },
+  {
+    key: "long_term_cancer",
+    tab: "Post-chemo",
+    title: "Post-Chemotherapy Side-Effect Check",
+    schedule: "High-risk cycle days",
+    description:
+      "Monitors for febrile neutropenia warning signs including chills, high fever, persistent vomiting, and weakness.",
+    options: [
+      {
+        label: "Key 1",
+        detail: "No chills, fever, or vomiting",
+        tone: "bg-[var(--ok-bg)] text-[var(--ok-ink)]",
+      },
+      {
+        label: "Key 2",
+        detail: "Mild fatigue — notify caretaker",
+        tone: "bg-[var(--warn-bg)] text-[var(--warn-ink)]",
+      },
+      {
+        label: "Key 3 → 1/2",
+        detail: "High fever or urgent chills",
+        tone: "bg-[var(--crit-bg)] text-[var(--crit-ink)]",
+      },
+    ],
+  },
+  {
+    key: "routine_45day",
+    tab: "45-Day healthy",
+    title: "45-Day Routine Wellness Check-In",
+    schedule: "Every 45 days",
+    description:
+      "Warm check-in for healthy citizens with no hospital visit — asking about energy, sleep, and small seasonal concerns.",
+    options: [
+      {
+        label: "Healthy",
+        detail: "Good sleep & energy, no issues",
+        tone: "bg-[var(--ok-bg)] text-[var(--ok-ink)]",
+      },
+      {
+        label: "Mild issue",
+        detail: "Light cold, cough, or headache",
+        tone: "bg-[var(--warn-bg)] text-[var(--warn-ink)]",
+      },
+      {
+        label: "Flagged",
+        detail: "Needs clinic or nurse check",
+        tone: "bg-[var(--crit-bg)] text-[var(--crit-ink)]",
+      },
+    ],
+  },
 ];
 
 export function CheckInPreview() {
-  const [selected, setSelected] = useState<ConditionTrack>("DAILY_MEDICINE");
+  const [selected, setSelected] = useState<PreviewTrackKey>("daily_medicine");
   const [lang, setLang] = useState<SupportedLanguage>("te");
   const [speaking, setSpeaking] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const protocol = PROTOCOLS[selected];
-  const promptText = getLocalizedPromptText(TRACK_TO_AUDIO_KEY[selected], lang);
+  const track =
+    PREVIEW_TRACKS.find((t) => t.key === selected) ?? PREVIEW_TRACKS[0];
+  const promptText = getLocalizedPromptText(selected as PromptAudioKey, lang);
 
   function stopAudio() {
     if (audioRef.current) {
@@ -68,7 +166,7 @@ export function CheckInPreview() {
   function playPrompt() {
     if (typeof window === "undefined") return;
     stopAudio();
-    const audioPath = getAudioPathForTrack(selected, lang);
+    const audioPath = getAudioPath(selected as PromptAudioKey, lang);
     const audio = new Audio(audioPath);
     audioRef.current = audio;
     setSpeaking(true);
@@ -78,7 +176,8 @@ export function CheckInPreview() {
       if ("speechSynthesis" in window) {
         const utter = new SpeechSynthesisUtterance(promptText);
         utter.lang = LANGUAGE_BCP47[lang];
-        utter.rate = 0.94;
+        utter.rate = 0.9;
+        utter.pitch = 0.9;
         utter.onend = () => setSpeaking(false);
         utter.onerror = () => setSpeaking(false);
         window.speechSynthesis.speak(utter);
@@ -97,37 +196,17 @@ export function CheckInPreview() {
       className="max-w-[1280px] mx-auto px-6 sm:px-10 lg:px-12 py-12"
     >
       <div className="fluid-panel p-7 sm:p-10 lg:p-12 space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div
-            role="tablist"
-            aria-label="Follow-up tracks"
-            className="inline-flex flex-wrap gap-1.5 bg-[var(--surface-tint)] p-1.5 rounded-full"
-          >
-            {TRACK_TABS.map((tab) => {
-              const active = selected === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    stopAudio();
-                    setSelected(tab.key);
-                  }}
-                  className={`px-4 py-2 rounded-full text-[0.88rem] cursor-pointer transition-colors duration-200 ${
-                    active
-                      ? "bg-[var(--ink)] text-white font-semibold shadow-sm"
-                      : "text-[var(--muted)] font-medium hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-[0.78rem] font-semibold uppercase tracking-wider text-[var(--accent)]">
+              Studio Audio Library
+            </p>
+            <h2 className="text-[clamp(1.65rem,2.6vw,2.2rem)] leading-[1.1] tracking-[-0.025em] font-semibold">
+              Hear the real voice prompts
+            </h2>
           </div>
 
-          <div className="inline-flex gap-1 bg-[var(--bg)] border border-[var(--hairline)] p-1 rounded-full">
+          <div className="inline-flex gap-1 bg-[var(--bg)] border border-[var(--hairline)] p-1 rounded-full self-start sm:self-auto">
             {(["te", "hi", "en"] as SupportedLanguage[]).map((code) => (
               <button
                 key={code}
@@ -148,11 +227,40 @@ export function CheckInPreview() {
           </div>
         </div>
 
+        <div
+          role="tablist"
+          aria-label="Follow-up tracks"
+          className="inline-flex flex-wrap gap-1.5 bg-[var(--surface-tint)] p-1.5 rounded-full"
+        >
+          {PREVIEW_TRACKS.map((tab) => {
+            const active = selected === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  stopAudio();
+                  setSelected(tab.key);
+                }}
+                className={`px-4 py-2 rounded-full text-[0.88rem] cursor-pointer transition-colors duration-200 ${
+                  active
+                    ? "bg-[var(--ink)] text-white font-semibold shadow-sm"
+                    : "text-[var(--muted)] font-medium hover:text-[var(--ink)]"
+                }`}
+              >
+                {tab.tab}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-5 clinical-dark-aura text-[var(--field-1-ink)] rounded-3xl p-6 sm:p-7 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <span className="text-[0.8rem] text-teal-100/80 font-medium">
-                {LANGUAGE_LABELS[lang]} · {protocol.schedule_label}
+                {LANGUAGE_LABELS[lang]} · {track.schedule}
               </span>
               <VoiceWaveSvg
                 className="h-5 w-14 shrink-0"
@@ -172,43 +280,30 @@ export function CheckInPreview() {
               className="inline-flex items-center gap-2 rounded-full bg-white/14 hover:bg-white/22 px-4 py-2 text-[0.85rem] font-semibold text-white cursor-pointer transition-colors"
             >
               <Volume2 className="h-4 w-4" aria-hidden="true" />
-              {speaking ? "Playing audio..." : "Play real WAV clip"}
+              {speaking ? "Playing voice..." : "Play audio clip"}
             </button>
           </div>
 
-          <div
-            key={selected}
-            className="lg:col-span-7 tab-swap space-y-5"
-          >
-            <h2
+          <div key={selected} className="lg:col-span-7 tab-swap space-y-5">
+            <h3
               id="track-preview-heading"
-              className="text-[clamp(1.6rem,2.4vw,2.2rem)] leading-[1.12] tracking-[-0.025em] font-semibold text-[var(--ink)]"
+              className="text-[clamp(1.5rem,2.2vw,2rem)] leading-[1.14] tracking-[-0.02em] font-semibold text-[var(--ink)]"
             >
-              {protocol.label}
-            </h2>
+              {track.title}
+            </h3>
             <p className="text-[0.98rem] leading-[1.58] text-[var(--muted)] max-w-[54ch]">
-              Pre-generated studio audio plays instantly on both real Twilio
-              phone calls and the interactive 2G keypad simulator.
+              {track.description}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-2xl bg-[var(--ok-bg)] text-[var(--ok-ink)] p-4">
-                <div className="text-[0.82rem] font-semibold">Key 1</div>
-                <div className="text-[0.84rem] mt-1">
-                  {protocol.key_options["1"]}
+              {track.options.map((opt) => (
+                <div
+                  key={opt.label}
+                  className={`rounded-2xl p-4 ${opt.tone}`}
+                >
+                  <div className="text-[0.82rem] font-semibold">{opt.label}</div>
+                  <div className="text-[0.84rem] mt-1">{opt.detail}</div>
                 </div>
-              </div>
-              <div className="rounded-2xl bg-[var(--warn-bg)] text-[var(--warn-ink)] p-4">
-                <div className="text-[0.82rem] font-semibold">Key 2</div>
-                <div className="text-[0.84rem] mt-1">
-                  {protocol.key_options["2"]}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-[var(--crit-bg)] text-[var(--crit-ink)] p-4">
-                <div className="text-[0.82rem] font-semibold">Key 3 → 1/2</div>
-                <div className="text-[0.84rem] mt-1">
-                  {protocol.key_options["3"]}
-                </div>
-              </div>
+              ))}
             </div>
             <div className="flex flex-wrap gap-3 pt-1">
               <Link href="/demos" className="ui-btn ui-btn-primary">

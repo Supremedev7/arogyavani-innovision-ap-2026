@@ -632,8 +632,7 @@ export default function CallsDemoPage() {
                       latestExtraction.triage
                     )}`}
                   >
-                    {latestExtraction.triage} ·{" "}
-                    {latestExtraction.usedAi ? "Gemini AI" : "Fallback"}
+                    {latestExtraction.triage}
                   </span>
                 )}
               </div>

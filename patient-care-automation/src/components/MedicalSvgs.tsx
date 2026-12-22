@@ -246,7 +246,7 @@ export function VoicePipelineDiagramSvg({
           ArogyaVani Core
         </text>
         <text x="440" y="176" textAnchor="middle" fill="#99f6e4" fontSize="10.5">
-          WAV Audio + Gemini 2.5
+          WAV Audio + Gemini 3.5
         </text>
       </g>
 
@@ -323,8 +323,8 @@ export function HeroSignalArchitectureSvg({
       {/* Top-Left Card: Trilingual Outbound Call */}
       <g className="bento-float-a">
         <rect x="26" y="42" width="186" height="118" rx="20" fill="url(#cardGlass)" stroke="#073b42" strokeOpacity="0.1" />
-        <rect x="44" y="60" width="54" height="20" rx="10" fill="#e5f5ec" />
-        <text x="71" y="74" textAnchor="middle" fill="#115e38" fontSize="10" fontWeight="700">LIVE WAV</text>
+        <rect x="44" y="60" width="66" height="20" rx="10" fill="#e5f5ec" />
+        <text x="77" y="74" textAnchor="middle" fill="#115e38" fontSize="10" fontWeight="700">VOICE CALL</text>
         <text x="44" y="102" fill="#073b42" fontSize="14" fontWeight="700">Twilio Voice Call</text>
         <text x="44" y="120" fill="#4f787e" fontSize="11">1 Telugu · 2 Hindi · 3 English</text>
         <g transform="translate(44, 132)">
@@ -371,7 +371,7 @@ export function HeroSignalArchitectureSvg({
         <rect x="262" y="88" width="252" height="248" rx="24" stroke="#5eead4" strokeOpacity="0.28" />
 
         <circle cx="290" cy="118" r="5" fill="#34d399" />
-        <text x="303" y="122" fill="#ccfbf1" fontSize="11" fontWeight="600">Gemini 2.5 · Live Sync</text>
+        <text x="303" y="122" fill="#ccfbf1" fontSize="11" fontWeight="600">Gemini 3.5 · Voice AI</text>
 
         <text x="286" y="154" fill="#ffffff" fontSize="15.5" fontWeight="700">Extracted Intake</text>
         <text x="286" y="172" fill="#99f6e4" fillOpacity="0.78" fontSize="10.5">Chronic &amp; 45-Day voice calls</text>

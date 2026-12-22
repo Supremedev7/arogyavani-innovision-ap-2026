@@ -283,7 +283,7 @@ export default function CentralDatabasePage() {
               {checkInLogs.length}
             </p>
             <p className="text-[0.875rem] text-[var(--muted)] mt-2.5">
-              Check-in events logged
+              Completed check-ins
             </p>
           </div>
         </section>
@@ -659,27 +659,6 @@ export default function CentralDatabasePage() {
                   })}
                 </div>
               )}
-            </div>
-
-            <div className="fluid-card p-6 space-y-2 text-[0.875rem] text-[var(--muted)]">
-              <p className="font-semibold text-[var(--ink)]">
-                Connected storage
-              </p>
-              <p>
-                {state?.storageMode === "VERCEL_BLOB"
-                  ? "Vercel Blob (persistent shared store)"
-                  : state?.storageMode === "FIRESTORE"
-                    ? "Firebase Firestore live database"
-                    : "Local session JSON store (add Vercel Blob or Firebase to persist remotely)"}
-              </p>
-              <p className="pt-1">
-                <Link
-                  href="/sanjeevani"
-                  className="text-[var(--ink)] font-semibold underline underline-offset-4"
-                >
-                  Open Sanjeevani scheme directory
-                </Link>
-              </p>
             </div>
           </aside>
         </div>
